@@ -3,6 +3,9 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.17.3
+- The library folder of a new install is your home folder (it used to try one particular folder layout first).
+
 ## 1.17.2
 Found by really updating a copy of 1.17.0. Updating (takes effect when updating *from* this version on):
 - **Only one update check or update runs at a time.** The automatic check could come up on top of one you had started; two

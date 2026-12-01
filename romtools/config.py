@@ -74,10 +74,6 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 
 
 def _default_library() -> str:
-    cands = [] if IS_WIN else []
-    for cand in cands:
-        if cand.is_dir():
-            return str(cand)
     return str(Path.home())
 
 
