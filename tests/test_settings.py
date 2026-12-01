@@ -155,3 +155,9 @@ def test_paths_inside_a_portable_folder_stay_relative(tmp_path, monkeypatch):
     assert config.unpack_path(old) == key
     assert config.unpack_path(old + "x") == old + "x"                       # not here: left as it is
     assert config.unpack_path(old.replace(str(tmp_path), "/elsewhere")) == old.replace(str(tmp_path), "/elsewhere")
+
+
+def test_new_install_doesnt_point_at_the_whole_home_folder():
+    from pathlib import Path
+    lib = Path(config._default_library())
+    assert lib != Path.home() and lib.parent == Path.home()

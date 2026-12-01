@@ -4,7 +4,8 @@ The version lives in `romtools/__init__.py` (`__version__`) and is bumped for ev
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
 ## 1.17.3
-- The library folder of a new install is your home folder (it used to try one particular folder layout first).
+- A new install's library folder is `ROMs` in your home folder (until you pick yours). It used to be the whole home
+  folder, which ROM Verifier searched at every start to show remembered results - that could take minutes.
 
 ## 1.17.2
 Found by really updating a copy of 1.17.0. Updating (takes effect when updating *from* this version on):

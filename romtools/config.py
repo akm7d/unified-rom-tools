@@ -74,7 +74,9 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 
 
 def _default_library() -> str:
-    return str(Path.home())
+    # a folder of its own: the whole home folder would be searched at every start (remembered results), which
+    # takes minutes. If it doesn't exist, nothing is searched until you pick your library.
+    return str(Path.home() / "ROMs")
 
 
 DEFAULTS = {
