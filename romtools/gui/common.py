@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -533,9 +534,9 @@ class AppSwitcher(QWidget):
 
 
 class MainMenuButton(QToolButton):
-    """☰: updates, about, credits."""
+    """☰: the app's rarely used extras (``extra``), then updates, about, credits."""
 
-    def __init__(self, win, module: str):
+    def __init__(self, win, module: str, extra: list | None = None):
         super().__init__(win)
         from .. import __version__
         self.setIcon(QIcon.fromTheme("application-menu", QIcon.fromTheme("open-menu")))
@@ -545,6 +546,11 @@ class MainMenuButton(QToolButton):
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        for a in extra or []:
+            menu.addAction(a)
+        if extra:
+            menu.addSeparator()
         menu.addAction(QIcon.fromTheme("system-software-update"), "Check for updates now",
                        lambda: check_updates(win, module, True))
         menu.addSeparator()
@@ -573,8 +579,9 @@ def menu_button(win, text: str, icon: str, tip: str, actions: list) -> QToolButt
     return b
 
 
-def build_top_bar(win, module: str, middle: list) -> QToolBar:
-    """The top bar every app shares. ``middle``: this app's own actions (QAction or a widget)."""
+def build_top_bar(win, module: str, middle: list, menu_extra: list | None = None) -> QToolBar:
+    """The top bar every app shares. ``middle``: this app's own actions (QAction or a widget); ``menu_extra``: actions
+    for the top of the ☰ menu."""
     from .settings import open_settings
     tb = QToolBar("Main")
     tb.setObjectName("main-toolbar")
@@ -595,7 +602,8 @@ def build_top_bar(win, module: str, middle: list) -> QToolBar:
                                 "theme (Ctrl+,)")
     win.act_settings.triggered.connect(lambda: open_settings(win))
     tb.addAction(win.act_settings)
-    tb.addWidget(MainMenuButton(win, module))
+    tb.addWidget(MainMenuButton(win, module, menu_extra))
+    win.addActions(menu_extra or [])
     win._settings_watcher = SettingsWatcher(win)
     return tb
 
@@ -677,3 +685,36 @@ class SettingsWatcher(QObject):
                 if hasattr(self.win, "settings_changed"):
                     self.win.settings_changed()
         return False
+
+
+# ---------------------------------------------------------------- telling you a long task is done
+
+LONG_TASK = 60      # seconds: shorter tasks only update the window (you're probably still watching)
+
+
+def task_finished(win, title: str, summary: str, started: float, details: str = "", action=None,
+                  popup: bool = True) -> None:
+    """A task ended. The taskbar entry always asks for attention; a task that took over a minute also plays a sound
+    and shows a summary window (each can be turned off in Settings → General). ``action``: (button text, function),
+    e.g. ("Show problems", …); ``popup``: False when the caller shows its own window."""
+    QApplication.alert(win)
+    if time.monotonic() - started < LONG_TASK:
+        return
+    cfg = get_config()
+    if cfg["notify_sound"]:
+        from ..compat import play_done_sound
+        if not play_done_sound():
+            QApplication.beep()
+    if not (popup and cfg["notify_popup"]):
+        return
+    box = QMessageBox(QMessageBox.Icon.Information, title, summary, parent=win)
+    if details:
+        box.setInformativeText(details)
+    box.addButton(QMessageBox.StandardButton.Ok)
+    if action:
+        b = box.addButton(action[0], QMessageBox.ButtonRole.ActionRole)
+        b.clicked.connect(action[1])
+    box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    box.setModal(False)                 # the window behind stays usable
+    box.show()
+    win._finished_box = box

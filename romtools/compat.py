@@ -221,6 +221,30 @@ def file_lock(path: Path, timeout: float = 10.0):
             fh.close()                  # (closing releases it on POSIX)
 
 
+def play_done_sound() -> bool:
+    """A short "finished" sound from the desktop's own sounds. Never waits and never fails; False if there is no way
+    to play one (the caller can beep instead)."""
+    try:
+        if IS_WIN:
+            import winsound
+            winsound.MessageBeep(winsound.MB_ICONASTERISK)
+            return True
+        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL,
+                 "start_new_session": True}
+        if shutil.which("canberra-gtk-play"):        # the desktop's sound theme
+            subprocess.Popen(["canberra-gtk-play", "-i", "complete", "-d", "Unified Rom Tools"], **quiet)
+            return True
+        for f in ("/usr/share/sounds/freedesktop/stereo/complete.oga", "/usr/share/sounds/ocean/stereo/complete.oga"):
+            if Path(f).is_file():
+                for player in ("pw-play", "paplay"):
+                    if shutil.which(player):
+                        subprocess.Popen([player, f], **quiet)
+                        return True
+    except Exception:  # noqa: BLE001 - a sound is never worth an error
+        pass
+    return False
+
+
 def clean_library_path(current: str, build: Path) -> str:
     """LD_LIBRARY_PATH without the folders of this or another romtools build (an older version that started us)."""
     def ours(entry: str) -> bool:

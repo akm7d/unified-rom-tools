@@ -19,7 +19,10 @@ from ..cache import HashCache
 from ..config import get_config
 from ..datmanager import IndexCache
 from .common import (STATUS_COLORS, STATUS_HELP, LibraryLine, SystemList, Worker, build_top_bar, human, make_app,
-                     menu_button, restore_geometry, save_geometry, startup_update_check)
+                     menu_button, restore_geometry, save_geometry, startup_update_check, task_finished)
+
+# statuses that need a look (the "Show problems" filter)
+PROBLEMS = {sc.MISNAMED, sc.MISPLACED, sc.PARTIAL, sc.BAD, sc.UNKNOWN, sc.ATTENTION, sc.ERROR}
 
 COLS = ["Status", "Tag", "System", "File", "DAT game", "Size", "CHD type", "CRC32", "SHA-1", "Notes"]
 C_STATUS, C_TAG, C_SYSTEM, C_FILE, C_GAME, C_SIZE, C_MEDIA, C_CRC, C_SHA1, C_NOTE = range(len(COLS))
@@ -237,14 +240,14 @@ class VerifierWindow(QMainWindow):
         self.run_mode = ""
 
         # ---- top bar (the same layout in all three apps, see common.build_top_bar)
-        self.act_scan = QAction(QIcon.fromTheme("media-playback-start"), "Quick scan", self)
+        self.act_scan = QAction(QIcon.fromTheme("media-playback-start"), "Scan library", self)
         self.act_scan.setShortcut(QKeySequence("F5"))
-        self.act_scan.setToolTip("Quick scan (F5): reuses results remembered from earlier scans and only checks "
-                                 "ROMs that are new or changed since.")
+        self.act_scan.setToolTip("Scan library (F5): checks the ticked systems. Results remembered from earlier scans "
+                                 "are reused; only ROMs that are new or changed since are read.")
         self.act_scan.triggered.connect(lambda: self.start_scan(mode=sc.QUICK))
-        self.act_full = QAction(QIcon.fromTheme("view-refresh"), "Full scan", self)
+        self.act_full = QAction(QIcon.fromTheme("view-refresh"), "Full rescan", self)
         self.act_full.setShortcut(QKeySequence("Shift+F5"))
-        self.act_full.setToolTip("Full scan (Shift+F5): checks every ROM again from scratch, ignoring remembered "
+        self.act_full.setToolTip("Full rescan (Shift+F5): reads every ROM again from scratch, ignoring remembered "
                                  "results.")
         self.act_full.triggered.connect(lambda: self.start_scan(mode=sc.FULL))
         self.scan_btn = QToolButton()
@@ -267,12 +270,13 @@ class VerifierWindow(QMainWindow):
         a_folder = QAction(QIcon.fromTheme("folder-open"), "Folder…", self)
         a_folder.setShortcut(QKeySequence("Ctrl+Shift+O"))
         a_folder.triggered.connect(self.check_folder)
-        self.check_btn = menu_button(self, "Check file/folder", "document-open",
+        self.check_btn = menu_button(self, "Check files…", "document-open",
                                      "Verify any ROM, archive or folder right away - no library or system needed.\n"
                                      "You can also drag files or folders onto this window.", [a_files, a_folder])
         self.act_fix = QAction(QIcon.fromTheme("tools-wizard", QIcon.fromTheme("run-build")), "Fix CHD types…", self)
         self.act_fix.setToolTip("Convert CHDs stored as the wrong media type (CD ↔ DVD). Fixes the selected rows, "
-                                "or every fixable one if none are selected. Originals go to the trash.")
+                                "or every fixable one if none are selected. Originals go to the trash.\n"
+                                "Only available when a scan found CHDs of the wrong type.")
         self.act_fix.setEnabled(False)
         self.act_fix.triggered.connect(lambda: self.fix_media(self._fix_candidates()))
         self.act_updates = QAction(QIcon.fromTheme("system-software-update"), "Check game updates", self)
@@ -293,11 +297,13 @@ class VerifierWindow(QMainWindow):
             a.triggered.connect(func)
             tools.append(a)
         act_export = QAction(QIcon.fromTheme("document-export"), "Export report…", self)
+        act_export.setToolTip("Save the list as a CSV (hashes per track) or a plain-text summary")
         act_export.triggered.connect(self.export)
-        self.tools_btn = menu_button(self, "Tools", "applications-utilities",
-                                     "Checks over the whole collection, fixing CHD types, game updates, reports",
-                                     tools + [None, self.act_fix, self.act_updates, None, act_export])
-        build_top_bar(self, "verifier", [self.scan_btn, self.check_btn, self.act_stop, self.tools_btn])
+        self.checks_btn = menu_button(self, "Library checks", "view-list-tree",
+                                      "Checks across your whole library: damaged packages, duplicates, missing discs, "
+                                      "BIOS files and newer game updates", tools + [None, self.act_updates])
+        build_top_bar(self, "verifier", [self.scan_btn, self.check_btn, self.act_stop, self.checks_btn, self.act_fix],
+                      menu_extra=[act_export])
 
         # ---- left: library + systems
         self.picker = LibraryLine(self)
@@ -437,6 +443,16 @@ class VerifierWindow(QMainWindow):
         from .common import _launch
         _launch(self, "renamer", "ROM Renamer")
 
+    def show_problems(self):
+        """Only the rows that need a look (bad dumps, wrong names, unknown files, …)."""
+        for s, b in self.chips.items():
+            b.blockSignals(True)
+            b.setChecked(s in PROBLEMS)
+            b.blockSignals(False)
+        self._filter_changed()
+        self.raise_()
+        self.activateWindow()
+
     def _filter_changed(self):
         self.proxy.set(statuses={s for s, b in self.chips.items() if b.isChecked()})
 
@@ -475,11 +491,11 @@ class VerifierWindow(QMainWindow):
                 QMessageBox.information(self, "Scan", "Tick at least one system on the left.")
             return
         if mode == sc.FULL and items is None:
-            box = QMessageBox(QMessageBox.Icon.Question, "Full scan",
+            box = QMessageBox(QMessageBox.Icon.Question, "Full rescan",
                               f"Re-hash every ROM in {len(systems)} system(s) from scratch?",
                               QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, self)
             box.setInformativeText("Remembered results are ignored and replaced. CHDs are unpacked again, "
-                                   "which can take hours for a large library. Quick scan (F5) only checks new "
+                                   "which can take hours for a large library. Scan library (F5) only reads new "
                                    "or changed ROMs.")
             box.setDefaultButton(QMessageBox.StandardButton.Cancel)
             if box.exec() != QMessageBox.StandardButton.Yes:
@@ -650,16 +666,16 @@ class VerifierWindow(QMainWindow):
         st = self.scanner.stats
         if self.scan_mode == sc.REMEMBERED:
             msg = (f"Showing {len(self.model.rows)} results remembered from previous scans"
-                   + (f" · {st['not_scanned']} ROM(s) never scanned or changed since — run a Quick scan (F5)"
+                   + (f" · {st['not_scanned']} ROM(s) never scanned or changed since — press Scan library (F5)"
                       if st["not_scanned"] else " · everything is up to date"))
             if not self.model.rows and not st["not_scanned"]:
-                msg = "Ready — run a Quick scan (F5)"
+                msg = "Ready — press Scan library (F5)"
             from ..datmanager import oldest_check_days
             days = oldest_check_days()
             if days is not None and days >= 30:
                 msg += f" · your DATs were last checked {days} days ago (Settings → DATs → Check for updates)"
         else:
-            kind = "Full scan" if self.scan_mode == sc.FULL else "Quick scan"
+            kind = "Full rescan" if self.scan_mode == sc.FULL else "Scan"
             if getattr(self, "targets", None):
                 names = ", ".join(p.name for p in self.targets[:3]) + (" …" if len(self.targets) > 3 else "")
                 kind = f"Check of {names}"
@@ -670,7 +686,18 @@ class VerifierWindow(QMainWindow):
                    f"({st['remembered']} from earlier scans, {st['hashed']} hashed now; {self.run_mode} mode). "
                    f"Next run uses {'RAM' if self.cfg['temp_mode'] == 'ram' else 'SSD'} mode.")
         self.current.setText(msg)
-        QApplication.alert(self)
+        if self.scan_mode == sc.REMEMBERED:
+            QApplication.alert(self)
+        else:
+            counts = {}
+            for r in self.model.rows:
+                counts[r.status] = counts.get(r.status, 0) + 1
+            problems = sum(v for k, v in counts.items() if k in PROBLEMS)
+            parts = ", ".join(f"{v} {k.lower()}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+            task_finished(self, kind, f"{kind} {'stopped' if cancelled else 'finished'} in {took}.",
+                          self.started, details=(parts or "Nothing found.") +
+                          (f"\n\n{problems} need a look." if problems else "\n\nNo problems found."),
+                          action=("Show problems", self.show_problems) if problems else None)
         if not cancelled and self.scan_mode in (sc.QUICK, sc.FULL):
             QTimer.singleShot(0, self._offer_found_dats)
 
@@ -935,12 +962,16 @@ class VerifierWindow(QMainWindow):
                 w.result.emit(new)
             return n
 
+        started = time.monotonic()
+
         def done(n):
             self._set_running(False)
-            self.current.setText(f"Integrity: {n['intact']} intact, {n['damaged']} damaged" +
-                                 (f", {n['unknown']} couldn't be judged" if n["unknown"] else "") +
-                                 (" - stopped" if self.worker.cancel.is_set() else ""))
-            QApplication.alert(self)
+            text = (f"Integrity: {n['intact']} intact, {n['damaged']} damaged" +
+                    (f", {n['unknown']} couldn't be judged" if n["unknown"] else "") +
+                    (" - stopped" if self.worker.cancel.is_set() else ""))
+            self.current.setText(text)
+            task_finished(self, "Package integrity", "Package integrity check finished.", started, details=text,
+                          action=("Show problems", self.show_problems) if n["damaged"] else None)
 
         self.worker = ScanWorker(job, parent=self)
         self.worker.result.connect(self.model.replace)
@@ -1204,8 +1235,8 @@ class VerifierWindow(QMainWindow):
         box = QMessageBox(QMessageBox.Icon.Information if ok == len(outcomes) else QMessageBox.Icon.Warning,
                           "CHD type fix", f"{ok} of {len(outcomes)} CHD(s) converted.", parent=self)
         box.setDetailedText(detail)
+        task_finished(self, "CHD type fix", "", self.started, popup=False)
         box.exec()
-        QApplication.alert(self)
 
     # ------------------------------------------------------------------ export
     def export(self):

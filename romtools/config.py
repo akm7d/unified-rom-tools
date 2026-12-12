@@ -95,6 +95,8 @@ DEFAULTS = {
     "title_keys": "",                # your title.keys: title keys for Switch content whose package has no ticket
     "theme": "",                     # "" = platform default (dark on Windows, follow system on Linux)
     "check_updates_at_launch": True,  # look for a newer romtools release when an app starts (at most twice a day)
+    "notify_popup": True,            # a summary window when a task that took over a minute finishes
+    "notify_sound": True,            # and a short sound
     "window_state": {},
 }
 

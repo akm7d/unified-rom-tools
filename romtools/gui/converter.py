@@ -18,7 +18,7 @@ from .. import __version__
 from .. import chdman_tool as ct
 from .. import converter as cv
 from ..config import get_config
-from .common import build_top_bar, startup_update_check, Worker, human, make_app, restore_geometry, save_geometry
+from .common import build_top_bar, startup_update_check, task_finished, Worker, human, make_app, restore_geometry, save_geometry
 
 STATUS_COLOR = {"Queued": "#7f8790", "Running": "#2f7fd1", "Done": "#2e9d53", "Failed": "#d1452f",
                 "Skipped": "#d49a1b", "Cancelled": "#8a6fc9"}
@@ -1084,7 +1084,10 @@ class BatchTab(QWidget):
         self.qbar.timing.setText(f"took {fmt_dur(el)}")
         self.win.show_queue_progress(None, 0, 0, "", [])
         self.win.statusBar().showMessage(f"Queue finished in {fmt_dur(el)} — {what}")
-        QApplication.alert(self.win)
+        failed = counts.get("Failed", 0) + counts.get("Error", 0)
+        task_finished(self.win, "Task queue", f"Queue finished in {fmt_dur(el)}.", self.started,
+                      details=(what[:1].upper() + what[1:] + ".") if what else "",
+                      action=("Show failed jobs", lambda: self.win.tabs.setCurrentWidget(self)) if failed else None)
         self.queue_finished.emit()
         if getattr(self, "_start_again", False):   # jobs were added (from ROM Storage Advisor) while this run was going
             self._start_again = False
@@ -1700,6 +1703,7 @@ class SpaceTab(QWidget):
         self.worker.message.connect(self.total.setText)
         self.worker.done.connect(self._show)
         self.worker.failed.connect(lambda e: (self.go.setEnabled(True), self.total.setText(f"Failed: {e}")))
+        self.started = time.monotonic()
         self.worker.start()
 
     def _show(self, suggestions):
@@ -1753,6 +1757,9 @@ class SpaceTab(QWidget):
             parent.setExpanded(True)
         self.table.blockSignals(False)
         self._count_ticked()
+        task_finished(self.win, "ROM Storage Advisor", "Analysis finished.", getattr(self, "started", time.monotonic()),
+                      details=self.total.text(),
+                      action=("Show", lambda: self.win.tabs.setCurrentWidget(self)) if suggestions else None)
 
     def _ticked(self) -> list[tuple[object, list[Path]]]:
         out = []

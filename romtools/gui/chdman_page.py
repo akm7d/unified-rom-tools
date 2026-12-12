@@ -108,7 +108,7 @@ class ChdmanPage(QWidget):
 
     def showEvent(self, ev):
         """Look for a newer chdman when this page is first opened - not at every start of the apps, and not at all
-        when looking for updates is turned off (Settings → Appearance and updates)."""
+        when looking for updates is turned off (Settings → General)."""
         super().showEvent(ev)
         if not self._asked and get_config()["check_updates_at_launch"]:
             self._asked = True

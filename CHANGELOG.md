@@ -7,19 +7,23 @@ patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after 
 A simpler, shared layout for all three apps:
 - **The same top bar everywhere**: the three apps on the left (ROM Verifier, ROM Renamer, ROM Optimizer; the one you're in
   is highlighted, click another to open it), each app's own few actions in the middle, **Settings** and **☰** (updates,
-  about, credits) on the right. ROM Verifier's bar went from 17 items to 4 and fits a laptop screen again: *Quick scan*
-  (Full scan in its dropdown), *Check file/folder*, *Stop* and **Tools** (package integrity, duplicates, missing discs,
-  BIOS files, Fix CHD types, game updates, export report). ROM Renamer: *Preview*, *Check file/folder*, *Stop*,
-  *Apply*, *Undo*.
+  about, credits) on the right. ROM Verifier's bar went from 17 items to 5 and fits a laptop screen again: *Scan library*
+  (Full rescan in its dropdown), *Check files…*, *Stop*, **Library checks** (package integrity, duplicates, missing
+  discs, BIOS files, game updates) and *Fix CHD types…*, which lights up only when a scan found something to fix;
+  *Export report* is in ☰. ROM Renamer: *Preview renames*, *Preview files…*, *Stop*, *Rename now…*, *Undo renames…*.
 - **One Settings window for all three apps** (`Ctrl+,`): Library, DATs (the former Manage DATs), Switch keys (set once
   instead of in two places), Performance (including unpacking CHDs in RAM or on the SSD, formerly a box in the top
-  bar), Conversion (ROM Optimizer's compression, hunk size, .iso detection, CPU threads) and Appearance and updates.
+  bar), Conversion (ROM Optimizer's compression, hunk size, .iso detection, CPU threads), chdman and General (theme,
+  update checks).
 - The library folder is shown on the left of ROM Verifier and Renamer and changed in Settings; a folder that can't be
   found (a network share that isn't connected) is marked.
 - ROM Optimizer's options panel only keeps what you choose per task (output, safety, jobs at once, PS4 updates).
 - ROM Optimizer's *chdman (advanced)* tab is gone. Which chdman is used, its version and updating it (building it from
   MAME's source, or MAME's official chdman.exe on Windows) are in **Settings → chdman**. *Run a chdman command* is
   gone: Convert & Extract covers what it was used for.
+- **When a long task ends** (over a minute: scans, previews, package checks, renames, conversion queues, ROM Storage
+  Advisor), a short sound plays and a summary window shows what happened, with *Show problems* where there are some.
+  Both can be turned off in Settings → General.
 - A change in Settings reaches the other two apps when you switch to them, even when they're already open.
 - Settings keeps a key file or library on a network share that isn't mounted right now, instead of emptying it.
 - The Wii U DAT is no longer offered for download: Redump doesn't publish it, so the download always failed. If you have

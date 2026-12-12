@@ -182,3 +182,61 @@ def test_optimizer_has_no_chdman_tab_and_settings_has_a_chdman_page(windows, mon
     page.worker = None
     d.reject()
     assert not d.isVisible()
+
+
+def _middle(win):
+    """The labels between the app switcher and the spacer."""
+    tb = win.findChild(QToolBar, "main-toolbar")
+    out = []
+    for a in tb.actions()[1:]:
+        w = tb.widgetForAction(a)
+        if a.isSeparator():
+            continue
+        if w is not None and not isinstance(w, QToolButton):
+            break                                   # the spacer
+        out.append(w.text() if isinstance(w, QToolButton) and w.defaultAction() is None else a.text() or w.text())
+    return out
+
+
+def test_buttons_say_what_they_do(windows):
+    assert _middle(windows["verifier"]) == ["Scan library", "Check files…", "Stop", "Library checks", "Fix CHD types…"]
+    assert _middle(windows["renamer"]) == ["Preview renames", "Preview files…", "Stop", "Rename now…", "Undo renames…"]
+    from romtools.gui.common import MainMenuButton
+    menu = windows["verifier"].findChild(MainMenuButton).menu()
+    assert [a.text() for a in menu.actions()][0] == "Export report…"
+    assert not windows["verifier"].act_fix.isEnabled()      # nothing to fix before a scan found something
+
+
+def test_long_tasks_end_with_a_sound_and_a_summary(windows, monkeypatch):
+    import time
+    from romtools import compat
+    from romtools.gui import common
+    sounds = []
+    monkeypatch.setattr(compat, "play_done_sound", lambda: sounds.append(1) or True)
+    win, cfg = windows["verifier"], get_config()
+    cfg["notify_popup"] = cfg["notify_sound"] = True
+    common.task_finished(win, "Scan", "Scan finished in 5 s.", time.monotonic() - 5)
+    assert not sounds and getattr(win, "_finished_box", None) is None          # short: only the taskbar
+    shown = []
+    common.task_finished(win, "Scan", "Scan finished in 2.0 min.", time.monotonic() - 120, details="3 bad dump",
+                         action=("Show problems", lambda: shown.append(1)))
+    box = win._finished_box
+    assert sounds == [1] and box.isVisible() and not box.isModal() and box.informativeText() == "3 bad dump"
+    next(b for b in box.buttons() if b.text() == "Show problems").click()
+    assert shown == [1]
+    win._finished_box = None
+    cfg["notify_popup"] = cfg["notify_sound"] = False
+    common.task_finished(win, "Scan", "Scan finished in 2.0 min.", time.monotonic() - 120)
+    assert sounds == [1] and win._finished_box is None                          # both turned off in Settings
+    cfg["notify_popup"] = cfg["notify_sound"] = True
+
+
+def test_show_problems_filters_the_list(windows):
+    from romtools import scanner as sc
+    from romtools.gui.verifier import PROBLEMS
+    v = windows["verifier"]
+    v.show_problems()
+    assert {s for s, b in v.chips.items() if b.isChecked()} == PROBLEMS
+    assert sc.VERIFIED not in PROBLEMS
+    for b in v.chips.values():
+        b.setChecked(True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -18,7 +19,7 @@ from .. import scanner as sc
 from ..cache import HashCache
 from ..config import get_config
 from ..datmanager import IndexCache
-from .common import LibraryLine, SystemList, build_top_bar, menu_button, startup_update_check, Worker, is_dark, make_app, restore_geometry, save_geometry
+from .common import LibraryLine, SystemList, build_top_bar, menu_button, startup_update_check, task_finished, Worker, is_dark, make_app, restore_geometry, save_geometry
 
 C_ON, C_SYS, C_ACT, C_OLD, C_NEW, C_WHY, C_PROBLEM = range(7)
 SAME_NAME = "(same name)"
@@ -130,19 +131,19 @@ class RenamerWindow(QMainWindow):
         self.preview_of = ""            # what was picked with Check file/folder ("" = the library)
         self._filling = False
 
-        self.act_preview = QAction(QIcon.fromTheme("document-preview"), "Preview", self)
+        self.act_preview = QAction(QIcon.fromTheme("document-preview"), "Preview renames", self)
         self.act_preview.setShortcut(QKeySequence("F5"))
-        self.act_preview.setToolTip("Preview (F5): shows every rename the ticked sections would make. Nothing changes "
-                                    "until you press Apply.")
+        self.act_preview.setToolTip("Preview renames (F5): shows every rename the ticked sections would make. Nothing changes "
+                                    "until you press Rename now.")
         self.act_preview.triggered.connect(self.build_preview)
         self.act_stop = QAction(QIcon.fromTheme("media-playback-stop"), "Stop", self)
         self.act_stop.setEnabled(False)
         self.act_stop.triggered.connect(lambda: self.worker and self.worker.cancel.set())
-        self.act_apply = QAction(QIcon.fromTheme("dialog-ok-apply"), "Apply…", self)
+        self.act_apply = QAction(QIcon.fromTheme("dialog-ok-apply"), "Rename now…", self)
         self.act_apply.setEnabled(False)
         self.act_apply.setToolTip("Carry out the ticked renames (you can undo them later)")
         self.act_apply.triggered.connect(self.apply)
-        act_hist = QAction(QIcon.fromTheme("edit-undo"), "Undo…", self)
+        act_hist = QAction(QIcon.fromTheme("edit-undo"), "Undo renames…", self)
         act_hist.setToolTip("Rename history: undo earlier renames")
         act_hist.triggered.connect(lambda: HistoryDialog(self, self.cache).exec())
         a_files = QAction(QIcon.fromTheme("document-open"), "ROM / archive file(s)…", self)
@@ -151,10 +152,10 @@ class RenamerWindow(QMainWindow):
         a_folder = QAction(QIcon.fromTheme("folder-open"), "Folder…", self)
         a_folder.setShortcut(QKeySequence("Ctrl+Shift+O"))
         a_folder.triggered.connect(self.check_folder)
-        self.check_btn = menu_button(self, "Check file/folder", "document-open",
+        self.check_btn = menu_button(self, "Preview files…", "document-open",
                                      "Preview the ticked sections for any ROM, archive or folder right away - no "
                                      "library or system needed.\nYou can also drag files or folders onto this window. "
-                                     "Nothing is changed before you press Apply.", [a_files, a_folder])
+                                     "Nothing is changed before you press Rename now.", [a_files, a_folder])
         self.setAcceptDrops(True)
         build_top_bar(self, "renamer", [self.act_preview, self.check_btn, self.act_stop, self.act_apply, act_hist])
 
@@ -230,7 +231,7 @@ class RenamerWindow(QMainWindow):
         sec_sort.setToolTip("Moves ROMs that lie loose, or in another system's folder, into their own system's folder "
                             "(snes, psx …). The system comes from the ROM's data, never from its name or where it is. "
                             "Uses the folder you already have for a system, or makes one. Nothing moves before you "
-                            "press Apply, and History / Undo puts everything back.")
+                            "press Rename now, and Undo renames puts everything back.")
         sl = QVBoxLayout(sec_sort)
         self.s_header = QCheckBox("Also ROMs no DAT knows (by their own header)")
         self.s_header.setToolTip("Hacks, translations, homebrew, and systems without a DAT: the ROM's own header says "
@@ -337,13 +338,13 @@ class RenamerWindow(QMainWindow):
         sel_all, sel_none = QPushButton("Check all"), QPushButton("Check none")
         sel_all.clicked.connect(lambda: self._check_all(True))
         sel_none.clicked.connect(lambda: self._check_all(False))
-        self.summary = QLabel("Press Preview to see the proposed renames. Nothing is changed until you press Apply.")
+        self.summary = QLabel("Press Preview renames to see what would change. Nothing is changed until you press Rename now.")
         self.summary.setTextFormat(Qt.TextFormat.RichText)
         bottom = QHBoxLayout()
         bottom.addWidget(sel_all)
         bottom.addWidget(sel_none)
         bottom.addWidget(self.summary, 1)
-        self.apply_btn = QPushButton(QIcon.fromTheme("dialog-ok-apply"), "Apply checked renames…")
+        self.apply_btn = QPushButton(QIcon.fromTheme("dialog-ok-apply"), "Rename now…")
         self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.apply)
         bottom.addWidget(self.apply_btn)
@@ -566,6 +567,7 @@ class RenamerWindow(QMainWindow):
         self.worker.done.connect(self._preview_ready)
         self.worker.failed.connect(lambda e: (self._busy(False), QMessageBox.critical(self, "Preview failed", e)))
         self._busy(True)
+        self.started = time.monotonic()
         self.worker.start()
 
     def _on_progress(self, d, t, msg, _f):
@@ -593,6 +595,10 @@ class RenamerWindow(QMainWindow):
         of = f"Preview of {self.preview_of}" if self.preview_of else "Preview"
         self.status.setText(f"{of}: " + "  ·  ".join(notes) if notes else
                             f"{of} ready — nothing has been changed yet.")
+        todo = sum(1 for o in self.ops if o.enabled and o.ok)
+        task_finished(self, "Preview renames", f"{of} ready: {todo} change(s) proposed." if todo else
+                      f"{of} ready: nothing to change.", self.started,
+                      details="Nothing has been changed yet. Check the list, then press Rename now." if todo else "")
 
     def _complete(self, ops: list[rn.Op]) -> list[rn.Op]:
         """The planned changes plus what follows from them: playlists, and folders that end up empty."""
@@ -715,24 +721,27 @@ class RenamerWindow(QMainWindow):
         n_move = sum(1 for o in todo if op_action(o)[1])
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Apply changes")
+        box.setWindowTitle("Rename now")
         n_dirs = sum(1 for o in todo if o.kind == rn.RMDIR)
-        box.setText(f"Apply {len(todo)} change(s) to your library: {len(todo) - n_move - n_dirs} rename(s)"
+        box.setText(f"Make {len(todo)} change(s) to your library: {len(todo) - n_move - n_dirs} rename(s)"
                     + (f", {n_move} move(s) into other folders" if n_move else "")
                     + (f", {n_dirs} empty folder(s) removed" if n_dirs else "") + "?")
         box.setInformativeText("Existing files are never overwritten. Every change is logged and can be reverted "
-                               "from History / Undo.")
+                               "from Undo renames.")
         box.setDetailedText(sample + more)
         box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
         if box.exec() != QMessageBox.StandardButton.Yes:
             return
+        started = time.monotonic()
         jpath, errors = rn.apply(self.ops, self.cache)
         done = len(todo) - len(errors)
         if errors:
             QMessageBox.warning(self, "Some renames failed", f"{done} done, {len(errors)} failed:\n\n"
                                 + "\n".join(errors[:30]))
-        self.status.setText(f"Renamed {done} item(s). Undo is available in History (log: {jpath.name}).")
+        self.status.setText(f"Renamed {done} item(s). Undo renames can put them back (log: {jpath.name}).")
+        task_finished(self, "Rename now", f"Renamed {done} item(s)" + (f", {len(errors)} failed." if errors else "."),
+                      started, details="Undo renames can put them back.", popup=not errors)
         self.ops = []
         self._fill()
 

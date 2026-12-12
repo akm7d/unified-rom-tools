@@ -44,7 +44,7 @@ in the folder, game-named folders like `Blue Stinger (USA)/`, nested collections
 as **Other folders & loose files** and is identified against all your DATs at once, so no system has to be
 picked. If the folder you choose is itself a system folder (e.g. `…/gb`), its own DAT is used.
 
-**Check file/folder** (top bar, `Ctrl+O` / `Ctrl+Shift+O`, or drag files and folders onto the window) verifies
+**Check files…** (top bar, `Ctrl+O` / `Ctrl+Shift+O`, or drag files and folders onto the window) verifies
 any ROM, archive or folder right away, wherever it is, without touching your library setting or ticked systems.
 
 **Compressed GameCube / Wii images** (`.rvz`, `.ciso`, `.gcz`, `.wia`, `.wbfs`) are checked by the disc inside
@@ -57,14 +57,14 @@ Title ID, Game / Update / DLC (and what a Switch bundle contains), version and d
 content ID, required firmware, backport. Looking at the whole folder together, packages are marked **Check**
 when an update or DLC has no base game, DLC is for another region's version of your game, a file is a
 duplicate, or an update is older than another one you have. Switch packages need your own `prod.keys`
-(*Settings → Switch keys*: prod.keys, and title.keys for packages without a ticket; shared by all three apps). *Tools → Check game updates* compares your Switch updates with
+(*Settings → Switch keys*: prod.keys, and title.keys for packages without a ticket; shared by all three apps). *Library checks → Check game updates* compares your Switch updates with
 the newest official version from the public, key-free title database (github.com/blawar/titledb, fetched at
 most once a day); for PS4, right-click a package → *Look up updates online* opens its patch page.
 
 1. **Settings → DATs** → *Download all missing*. Disc systems get official **Redump** DATs; cartridge systems
    get **No-Intro** DATs (libretro mirror). *Add DAT file…* imports any Logiqx / ClrMamePro DAT
    (Dat-o-Matic packs, translation DATs, …); several DATs per folder are merged.
-2. Tick systems → **Quick scan** (F5; *Full scan* is Shift+F5). If a ticked system has no DAT yet, the Verifier offers to download it first
+2. Tick systems → **Scan library** (F5; *Full rescan* is Shift+F5). If a ticked system has no DAT yet, the Verifier offers to download it first
    (*Download and scan* / *Scan without them*, with *Don't ask again for these systems*).
 
 **Switch keys** (your own; romtools never includes any) are set in one place and used by all three apps:
@@ -109,28 +109,28 @@ How formats are checked:
   leaves out of the track file is hashed back in as silence, the way Redump's track files contain it.
   (.gdi output drops or misplaces that pregap, so every Dreamcast CHD used to show *Partial*.)
 - **NES / FDS / Lynx / 7800 / SNES copier headers**: hashed with and without the header in one pass.
-- **Quick scan (F5)** reuses results remembered from earlier scans and only hashes ROMs that are new or
-  changed (by size/date). **Full scan (Shift+F5)** re-hashes everything and replaces what's remembered.
+- **Scan library (F5)** reuses results remembered from earlier scans and only hashes ROMs that are new or
+  changed (by size/date). **Full rescan (Shift+F5)** re-hashes everything and replaces what's remembered.
   Right-click → *Full re-scan of selected* does the same for a few rows. Remembered results show up as soon
   as the window opens (`~/.cache/romtools/hashes.sqlite`; Settings → *Forget all remembered scans*).
 
 **CHD type check:** every CHD gets a *CHD type* column (CD / DVD / GD). A CHD stored as the wrong type is
 flagged (e.g. a PS2 DVD game packed with `createcd`), using: a "CD" bigger than any CD can hold, the Redump
 DAT (.iso = DVD, .bin/.cue = CD), or the system (PS1 = CD, PSP = DVD, Dreamcast = GD-ROM). The *Wrong CHD
-type* chip filters to them. **Fix CHD types…** (*Tools*, or right-click) converts them: the disc image is
+type* chip filters to them. **Fix CHD types…** (top bar, lit up when there's something to fix, or right-click) converts them: the disc image is
 unpacked to RAM or the SSD temp folder (as chosen in *Settings → Performance*), a new CHD is created next to the original,
 `chdman verify`'d and read back to prove its data SHA-1 is identical; only then is the original moved to the
 trash and the new CHD given its name. Any failure leaves the original untouched. Single-track 2048-byte CD
 CHDs (made from an .iso) convert to DVD losslessly; DVD → CD is also supported. GD-ROM mismatches are reported
 but must be re-created from the original .gdi/.cue.
 
-Right-click rows for: open folder, copy paths / SHA-1s / DAT names, re-check. *Tools → Export report* writes a CSV
+Right-click rows for: open folder, copy paths / SHA-1s / DAT names, re-check. *☰ → Export report* writes a CSV
 (per track hashes) or a plain-text summary.
 
 **Wii U**: `.wua` archives and extracted games are identified from their own data (no keys needed); `.wud` / `.iso` disc images
 are checked with Redump's DAT, `.wux` can't be checked.
 
-**Tools** (top bar) also checks the whole collection:
+**Library checks** (top bar) check the whole collection:
 - **Check package integrity**: reads whole PS4 / Switch packages and compares them with the hashes and signatures they
   carry, without extracting. Proves the data is as it was packed, not that a game runs.
 - **Duplicates**: identical copies, the same game with other data, and other versions; ticked copies go to the trash.
@@ -145,12 +145,17 @@ the one you're in highlighted; click another to open it), the app's own few acti
 **Settings** is one window shared by all three apps: *Library* (the folder, forgetting remembered scans), *DATs*
 (download, update, import, and which DAT each system folder uses), *Switch keys*, *Performance* (files and CHDs at once,
 unpacking CHDs in RAM or on the SSD, the temp folder), *Conversion* (ROM Optimizer's compression, hunk size, .iso
-detection, CPU threads) and *Appearance and updates* (theme, checking for new versions).
+detection, CPU threads), *chdman* (which one, its version, updating it) and *General* (theme, what happens when a long
+task ends, checking for new versions).
+
+**When a long task ends** (a scan, preview, check, rename or conversion queue that took over a minute), a short sound
+plays and a summary window shows what happened, with a button to the problems where there are some. Both can be turned
+off in *Settings → General*; shorter tasks only update the window, and the taskbar always shows that a task ended.
 
 ## ROM Renamer (preview first, undoable)
 
-One panel with four sections; tick the ones you want and press **Preview** (F5) for one combined preview, or
-**Check file/folder** (or drag and drop) to preview them for picked files or folders only.
+One panel with four sections; tick the ones you want and press **Preview renames** (F5) for one combined preview, or
+**Preview files…** (or drag and drop) to preview them for picked files or folders only.
 If two sections would rename the same file, the DAT name wins, then the package name, then the cleanup rules; the
 *Reason* column says which section each change comes from.
 
@@ -167,9 +172,9 @@ If two sections would rename the same file, the DAT name wins, then the package 
 
 Every proposal shows in a table: untick or edit the new name (double-click). Problems (target exists, two
 items → same name, invalid name) are flagged and never applied. **`.m3u` playlists are updated** when
-discs are renamed (and renamed themselves when all of their discs are). Nothing changes until **Apply**;
+discs are renamed (and renamed themselves when all of their discs are). Nothing changes until **Rename now**;
 existing files are never overwritten. Every batch is journaled in `~/.local/share/romtools/rename-journal/`
-and can be reverted from **Undo**.
+and can be reverted from **Undo renames**.
 
 **Console packages** section: names PS4 PKGs and Switch packages from their own data, in the library's style:
 `Title [CUSA00000]`, `Title [CUSA00000] (Update v1.09)`, `Title [CUSA00000] (DLC - Name)`, and for Switch
@@ -249,7 +254,7 @@ it, is in *Settings → chdman*.
 
 ## Updates
 
-Every app's **☰** menu has *Check for updates now*; *Settings → Appearance and updates* has *Check for a new version when
+Every app's **☰** menu has *Check for updates now*; *Settings → General* has *Check for a new version when
 an app starts* (on by default; at most twice a day; it reads one small file from GitHub's public API). A packaged build downloads the new
 release, checks it against the release's `SHA256SUMS`, and unpacks it **next to** the current folder; a portable
 build's `data/` (settings, DATs, tags, rename history) is copied over and the Linux menu entries are pointed at it.

@@ -12,11 +12,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from ..config import get_config
 
-LIBRARY, DATS, KEYS, PERFORMANCE, CONVERSION, CHDMAN, APPEARANCE = range(7)
+LIBRARY, DATS, KEYS, PERFORMANCE, CONVERSION, CHDMAN, GENERAL = range(7)
 PAGES = ((LIBRARY, "Library", "folder"), (DATS, "DATs", "view-list-details"),
          (KEYS, "Switch keys", "dialog-password"), (PERFORMANCE, "Performance", "speedometer"),
          (CONVERSION, "Conversion", "media-optical"), (CHDMAN, "chdman", "system-software-update"),
-         (APPEARANCE, "Appearance and updates", "preferences-desktop-theme"))
+         (GENERAL, "General", "preferences-desktop-theme"))
 
 
 def _path_row(edit: QLineEdit, parent, title: str, folder: bool, filter_: str = "") -> QWidget:
@@ -80,7 +80,7 @@ class SettingsDialog(QDialog):
         self.stack = QStackedWidget()
         builders = {LIBRARY: self._library_page, DATS: self._dats_page, KEYS: self._keys_page,
                     PERFORMANCE: self._performance_page, CONVERSION: self._conversion_page,
-                    CHDMAN: self._chdman_page, APPEARANCE: self._appearance_page}
+                    CHDMAN: self._chdman_page, GENERAL: self._general_page}
         for key, label, icon in PAGES:
             self.nav.addItem(QListWidgetItem(QIcon.fromTheme(icon), label))
             self.stack.addWidget(builders[key]())
@@ -217,14 +217,23 @@ class SettingsDialog(QDialog):
         self._chdman = None                     # made when first shown (it reads chdman's version)
         return self.chdman_box
 
-    def _appearance_page(self) -> QWidget:
-        from .common import THEMES, current_theme
-        w, form = self._page("Appearance and updates")
+    def _general_page(self) -> QWidget:
+        from .common import LONG_TASK, THEMES, current_theme
+        w, form = self._page("General")
         self.theme = QComboBox()
         for key, label in THEMES.items():
             self.theme.addItem(label, key)
         self.theme.setCurrentIndex(max(0, self.theme.findData(current_theme())))
         form.addRow("Theme:", self.theme)
+        self.notify_popup = QCheckBox("Show a summary window")
+        self.notify_popup.setChecked(bool(self.cfg["notify_popup"]))
+        self.notify_sound = QCheckBox("Play a sound")
+        self.notify_sound.setChecked(bool(self.cfg["notify_sound"]))
+        form.addRow("When a long task ends:", self.notify_popup)
+        form.addRow("", self.notify_sound)
+        form.addRow("", _note(f"For scans, previews, checks and conversion queues that took over {LONG_TASK // 60} "
+                              f"minute. Shorter ones only update the window, and the taskbar always shows that a "
+                              f"task has ended."))
         self.check_updates = QCheckBox("Check for a new version when an app starts (at most twice a day)")
         self.check_updates.setChecked(bool(self.cfg["check_updates_at_launch"]))
         form.addRow("Updates:", self.check_updates)
@@ -317,6 +326,7 @@ class SettingsDialog(QDialog):
                     custom_codec=self.custom_codec.text().strip(), hunk=hunk or "", iso_mode=self.iso_as.currentData(),
                     procs=self.procs.value(), switch_keys=k)
         cfg["check_updates_at_launch"] = self.check_updates.isChecked()
+        cfg["notify_popup"], cfg["notify_sound"] = self.notify_popup.isChecked(), self.notify_sound.isChecked()
         theme = self.theme.currentData()
         changed_theme = theme != (cfg["theme"] or "")
         cfg["theme"] = theme
