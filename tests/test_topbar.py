@@ -338,13 +338,18 @@ def test_merged_game_row_in_the_update_column(windows, tmp_path):
     from romtools.gui.verifier import C_UPDATE
     v = windows["verifier"]
     v.model.clear()
-    pkg = {"platform": "switch", "base_id": "0100ABCD00020000", "kind": "Game + 2 DLC",
-           "contents": [{"kind": "Game", "version": 0, "display_version": "1.4.0"}, {"kind": "DLC", "version": 0}]}
+    from romtools.packages import Content, PackageInfo
+    pkg = PackageInfo("switch", str(tmp_path / "merged.nsp"), title="Some Game", title_id="0100ABCD00020000",
+                      base_id="0100ABCD00020000", kind="Game + 2 DLC", version_str="v0", display_version="1.4.0",
+                      contents=[Content("Game", "0100ABCD00020000", 0, "v0", "1.4.0"),
+                                Content("DLC", "0100ABCD00021001", 0, "v0")]).as_dict()
     r = sc.Result(sc.Item("switch", tmp_path / "merged.nsp", "package"), sc.IDENTIFIED, chd_info={"package": pkg})
     v.model.add(r)
     v._show_updates([r], {"0100abcd00020000": {str(5 * 65536): "2020-04-29"}})
     assert v.model.data(v.model.index(0, C_UPDATE)).startswith("Update merged in (1.4.0)")
     banner = v.banner.text.text()
     assert v.update_chip.isHidden() and "no newer updates found" in banner and "compared exactly" in banner
+    v.table.selectRow(0)                                        # the details pane shows it too (it crashed once)
+    v._show_detail(v.proxy.index(0, 0), None)
     assert "all are up to date" not in banner
     v.model.clear()

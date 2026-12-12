@@ -878,8 +878,10 @@ class VerifierWindow(QMainWindow):
                 out.append(f"<p><b>Integrity:</b> <span style='color:{colr}'><b>{e(integ['state'])}</b></span> — "
                            f"{e(integ['note'])} <small>(checked "
                            f"{datetime.date.fromtimestamp(integ['when']).isoformat()})</small></p>")
-            if r.chd_info.get("update"):
-                out.append(f"<p><b>Updates:</b> {e(r.chd_info['update'])}</p>")
+            u = update_info(r)
+            if u:
+                tip = u["tip"].split("\n")[0]       # the explanation, without the source line
+                out.append(f"<p><b>Update:</b> {e(u['text'])}<br><small>{e(tip)}</small></p>")
             for msg in r.chd_info.get("problems", []):
                 out.append(f"<p style='color:{STATUS_COLORS[sc.ATTENTION]}'>⚠ {e(msg)}</p>")
         elif r.chd_info:
