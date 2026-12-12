@@ -148,6 +148,30 @@ class Config:
             self._keep_damaged()
         self.data = data if data is not None else _complete(copy.deepcopy(DEFAULTS))
         self._base = copy.deepcopy(self.data)       # as last read from / written to the disk
+        self._stamp = self._file_stamp()
+
+    @staticmethod
+    def _file_stamp():
+        try:
+            st = CONFIG_FILE.stat()
+            return st.st_mtime_ns, st.st_size
+        except OSError:
+            return None
+
+    def refresh(self) -> bool:
+        """Take over what another app saved since this one last read or wrote the settings (what was changed here
+        and not saved yet stays). True if anything was taken over."""
+        if self._file_stamp() == self._stamp:
+            return False
+        with self._lock:
+            disk = _read_settings()
+            self._stamp = self._file_stamp()
+            if disk is None:
+                return False
+            before = copy.deepcopy(self.data)
+            _merge(self.data, self._base, disk)
+            self._base = disk
+            return self.data != before
 
     @staticmethod
     def _keep_damaged() -> None:
@@ -187,6 +211,7 @@ class Config:
                     json.dump(_map_paths(self.data, pack_path), fh, indent=2)
                 os.replace(tmp, CONFIG_FILE)
                 self._base = copy.deepcopy(self.data)
+                self._stamp = self._file_stamp()
 
 
 _config: Config | None = None

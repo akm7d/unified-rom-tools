@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox,
@@ -37,6 +37,24 @@ def _path_row(edit: QLineEdit, parent, title: str, folder: bool, filter_: str = 
     return w
 
 
+class _KeysToSettings(QObject):
+    """Esc and Enter on the embedded DAT manager close Settings (a dialog of its own would just hide itself)."""
+
+    def __init__(self, dlg: QDialog):
+        super().__init__(dlg)
+        self.dlg = dlg
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.KeyPress:
+            if ev.key() == Qt.Key.Key_Escape:
+                self.dlg.reject()
+                return True
+            if ev.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.dlg.accept()
+                return True
+        return False
+
+
 def _note(text: str) -> QLabel:
     lab = QLabel(f"<small>{text}</small>")
     lab.setWordWrap(True)
@@ -53,6 +71,7 @@ class SettingsDialog(QDialog):
         self.resize(980, 620)
         self.cfg = get_config()
         self._dats = None                       # the DAT manager page, made when first shown
+        self._keys_to_settings = _KeysToSettings(self)
         self._dats_root = None
 
         self.nav = QListWidget()
@@ -93,6 +112,7 @@ class SettingsDialog(QDialog):
         w, form = self._page("Library", "The folder that holds your ROMs, with one sub-folder per system (psx, snes, "
                                         "switch …, as RomM, ES-DE or Batocera name them). Used by all three apps.")
         self.library = QLineEdit(self.cfg["library_root"] or "")
+        self._library_before = self.library.text().strip()
         self.library.setPlaceholderText("Folder with one sub-folder per system")
         form.addRow("Library folder:", _path_row(self.library, self, "Choose ROM library folder", True))
         forget = QPushButton(QIcon.fromTheme("edit-clear-history"), "Forget all remembered scans…")
@@ -113,15 +133,19 @@ class SettingsDialog(QDialog):
         w, form = self._page("Switch keys", "Your own console keys, read but never copied. Needed to read Switch "
                                             "packages' names and versions, and for NSZ and RomFS / ExeFS in ROM "
                                             "Optimizer. No keys are included with these apps.")
-        self.keys = QLineEdit(str(_pk.switch_keys(self.cfg) or ""))
+        # what is saved, even when it can't be reached right now (keys on a network share that isn't mounted);
+        # only when nothing is saved, one found in ~/.switch or the library is offered
+        saved = self.cfg["switch_keys"] or (self.cfg["window_state"].get("converter_opts") or {}).get("switch_keys") or ""
+        self.keys = QLineEdit(saved or str(_pk.switch_keys(self.cfg) or ""))
         self.keys.setPlaceholderText("prod.keys")
-        self.tkeys = QLineEdit(str(_pk.title_keys(self.cfg) or ""))
+        self.tkeys = QLineEdit(self.cfg["title_keys"] or "")
         self.tkeys.setPlaceholderText("title.keys (optional)")
         form.addRow("prod.keys:", _path_row(self.keys, self, "Switch keys", False,
                                             "Keys (prod.keys keys.txt);;All files (*)"))
         form.addRow("title.keys:", _path_row(self.tkeys, self, "Title keys", False,
                                              "Title keys (title.keys);;All files (*)"))
         form.addRow("", _note("title.keys is only needed for games whose package has no ticket; most have one."))
+        self._keys_before = (self.keys.text().strip(), self.tkeys.text().strip())
         return w
 
     def _performance_page(self) -> QWidget:
@@ -227,6 +251,7 @@ class SettingsDialog(QDialog):
             self._dats.deleteLater()
         self._dats = DatDialog(root, self.dats_box)
         self._dats.setWindowFlags(Qt.WindowType.Widget)
+        self._dats.installEventFilter(self._keys_to_settings)
         for bb in self._dats.findChildren(BB):
             bb.hide()                       # its Close button: Settings has its own
         self.dats_box.layout().addWidget(self._dats)
@@ -256,16 +281,18 @@ class SettingsDialog(QDialog):
         if self._dats_busy():
             return
         from ..compat import default_tmp_dir
+        # only what was changed here is checked: a saved path may just be on a share that isn't mounted right now
         k, t = self.keys.text().strip(), self.tkeys.text().strip()
-        for path, what in ((k, "prod.keys"), (t, "title.keys")):
-            if path and not Path(path).is_file():
+        for path, before, what in ((k, self._keys_before[0], "prod.keys"), (t, self._keys_before[1], "title.keys")):
+            if path and path != before and not Path(path).expanduser().is_file():
                 self.nav.setCurrentRow(KEYS)
-                QMessageBox.warning(self, "Switch keys", f"{what}: {path} doesn't exist.")
-                return
+                if QMessageBox.question(self, "Switch keys", f"{what}: {path} can't be found (right now). Save it "
+                                                             f"anyway?") != QMessageBox.StandardButton.Yes:
+                    return
         lib = self.library.text().strip()
-        if lib and not Path(lib).expanduser().is_dir():
+        if lib and lib != self._library_before and not Path(lib).expanduser().is_dir():
             self.nav.setCurrentRow(LIBRARY)
-            if QMessageBox.question(self, "Library", f"{lib} isn't a folder that exists (right now). Use it anyway?") \
+            if QMessageBox.question(self, "Library", f"{lib} can't be found (right now). Use it anyway?") \
                     != QMessageBox.StandardButton.Yes:
                 return
         cfg = self.cfg

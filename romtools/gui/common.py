@@ -7,7 +7,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QThread, Signal
+from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QThread, Signal
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QKeySequence, QPalette
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QSizePolicy,
                                QStyleFactory, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QWidget)
@@ -596,6 +596,7 @@ def build_top_bar(win, module: str, middle: list) -> QToolBar:
     win.act_settings.triggered.connect(lambda: open_settings(win))
     tb.addAction(win.act_settings)
     tb.addWidget(MainMenuButton(win, module))
+    win._settings_watcher = SettingsWatcher(win)
     return tb
 
 
@@ -644,3 +645,35 @@ class LibraryLine(QWidget):
             self.changed.emit(new)
         else:
             self.set_path(new)
+
+
+# settings that, when another app changes them, a window has to take over (see SettingsWatcher)
+_WATCHED = ("library_root", "switch_keys", "title_keys", "temp_mode", "workers", "chd_workers", "tmp_dir", "systems",
+            "theme")
+_WATCHED_OPTS = ("cd_codec", "dvd_codec", "custom_codec", "hunk", "iso_mode", "procs")
+
+
+def _watched(cfg) -> tuple:
+    opts = cfg["window_state"].get("converter_opts") or {}
+    return tuple(repr(cfg[k]) for k in _WATCHED) + tuple(repr(opts.get(k)) for k in _WATCHED_OPTS)
+
+
+class SettingsWatcher(QObject):
+    """Settings are shared by all three apps: when a window comes to the front, it takes over what was changed in
+    another app meanwhile (library, DATs, keys, performance, conversion, theme)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        win.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.win and ev.type() == QEvent.Type.WindowActivate:
+            cfg = get_config()
+            before = _watched(cfg)
+            if cfg.refresh() and _watched(cfg) != before:
+                if repr(cfg["theme"]) != before[_WATCHED.index("theme")]:
+                    apply_theme(current_theme())
+                if hasattr(self.win, "settings_changed"):
+                    self.win.settings_changed()
+        return False

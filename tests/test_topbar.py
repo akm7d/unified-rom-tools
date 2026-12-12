@@ -9,6 +9,17 @@ from PySide6.QtWidgets import QToolBar, QToolButton  # noqa: E402
 from romtools.config import get_config  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def no_blocking_dialogs(monkeypatch):
+    """A message box nobody answers would hang the tests: fail instead (tests that expect one replace this)."""
+    from PySide6.QtWidgets import QMessageBox
+
+    def unexpected(*a, **k):
+        raise AssertionError(f"unexpected dialog: {a[1:3]}")
+    for name in ("question", "warning", "information", "critical"):
+        monkeypatch.setattr(QMessageBox, name, unexpected)
+
+
 @pytest.fixture(scope="module")
 def windows():
     from romtools.gui.common import Worker, make_app
@@ -86,13 +97,64 @@ def test_settings_saves_for_all_apps_and_the_optimizer_takes_it_over(windows, tm
     assert windows["verifier"].picker.path() == lib
 
 
-def test_settings_refuses_keys_that_dont_exist(windows, tmp_path, monkeypatch):
+def test_settings_asks_before_saving_new_keys_it_cant_find(windows, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
     from romtools.gui.settings import KEYS, SettingsDialog
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: None)
+    answers, asked = [QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes], []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: (asked.append(a[2]), answers.pop(0))[1])
     before = get_config()["switch_keys"]
+    missing = str(tmp_path / "missing.keys")
     d = SettingsDialog(windows["renamer"])
-    d.keys.setText(str(tmp_path / "missing.keys"))
-    d.accept()
+    d.keys.setText(missing)
+    d.accept()                                           # "Save anyway?" No: nothing saved, the keys page shown
     assert d.result() != SettingsDialog.DialogCode.Accepted and d.nav.currentRow() == KEYS
     assert get_config()["switch_keys"] == before
+    d.accept()                                           # Yes: saved (the share may just not be mounted)
+    assert d.result() == SettingsDialog.DialogCode.Accepted and get_config()["switch_keys"] == missing
+    assert len(asked) == 2 and "missing.keys" in asked[0]
+
+
+def test_unreachable_keys_and_library_are_kept_when_something_else_is_changed(windows, tmp_path):
+    """A NAS that isn't mounted: Settings must neither empty the saved paths nor refuse to save."""
+    from romtools.gui.settings import SettingsDialog
+    cfg = get_config()
+    gone = str(tmp_path / "share" / "prod.keys")
+    cfg["switch_keys"], cfg["library_root"] = gone, str(tmp_path / "share" / "roms")
+    cfg.save()
+    d = SettingsDialog(windows["verifier"])
+    assert d.keys.text() == gone
+    d.theme.setCurrentIndex(d.theme.findData("light"))
+    d.accept()
+    assert d.result() == SettingsDialog.DialogCode.Accepted
+    assert cfg["switch_keys"] == gone and cfg["library_root"] == str(tmp_path / "share" / "roms")
+
+
+def test_esc_on_the_dats_page_closes_settings(windows):
+    QTest = pytest.importorskip("PySide6.QtTest").QTest
+    from PySide6.QtCore import Qt
+    from romtools.gui.settings import DATS, SettingsDialog
+    d = SettingsDialog(windows["verifier"], DATS)
+    d.show()
+    assert d._dats is not None
+    QTest.keyClick(d._dats.table, Qt.Key.Key_Escape)
+    assert not d.isVisible() and d.result() == SettingsDialog.DialogCode.Rejected
+    assert not d._dats.isHidden()             # the page itself wasn't hidden
+
+
+def test_settings_changed_in_another_app_reach_this_one(windows, tmp_path, monkeypatch):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    from romtools import config
+    cfg = get_config()
+    cfg["window_state"]["mine_unsaved"] = 1                 # changed here, not saved yet: must stay
+    other = config.Config()                                  # another app's copy of the settings
+    other["switch_keys"] = str(tmp_path / "new.keys")
+    other.save()
+    called = []
+    monkeypatch.setattr(type(windows["renamer"]), "settings_changed", lambda self: called.append(self), raising=False)
+    QApplication.sendEvent(windows["renamer"], QEvent(QEvent.Type.WindowActivate))
+    assert cfg["switch_keys"] == str(tmp_path / "new.keys") and cfg["window_state"]["mine_unsaved"] == 1
+    assert called == [windows["renamer"]]
+    called.clear()
+    QApplication.sendEvent(windows["renamer"], QEvent(QEvent.Type.WindowActivate))
+    assert called == []                                      # nothing new: nothing to take over
