@@ -12,9 +12,10 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from ..config import get_config
 
-LIBRARY, DATS, KEYS, PERFORMANCE, CONVERSION, CHDMAN, GENERAL = range(7)
+LIBRARY, DATS, KEYS, GAME_UPDATES, PERFORMANCE, CONVERSION, CHDMAN, GENERAL = range(8)
 PAGES = ((LIBRARY, "Library", "folder"), (DATS, "DATs", "view-list-details"),
-         (KEYS, "Switch keys", "dialog-password"), (PERFORMANCE, "Performance", "speedometer"),
+         (KEYS, "Switch keys", "dialog-password"), (GAME_UPDATES, "Game updates", "system-software-update"),
+         (PERFORMANCE, "Performance", "speedometer"),
          (CONVERSION, "Conversion", "media-optical"), (CHDMAN, "chdman", "system-software-update"),
          (GENERAL, "General", "preferences-desktop-theme"))
 
@@ -79,6 +80,7 @@ class SettingsDialog(QDialog):
         self.nav.setMaximumWidth(210)
         self.stack = QStackedWidget()
         builders = {LIBRARY: self._library_page, DATS: self._dats_page, KEYS: self._keys_page,
+                    GAME_UPDATES: self._game_updates_page,
                     PERFORMANCE: self._performance_page, CONVERSION: self._conversion_page,
                     CHDMAN: self._chdman_page, GENERAL: self._general_page}
         for key, label, icon in PAGES:
@@ -211,6 +213,71 @@ class SettingsDialog(QDialog):
         form.addRow("", _note("Which chdman is used, and updating it: the chdman page."))
         return w
 
+    REFRESH = ((0, "Every time you check"), (1, "Once a day (recommended)"), (7, "Once a week"),
+               (-1, "Never by itself: only with Download Now"))
+
+    def _game_updates_page(self) -> QWidget:
+        w, form = self._page("Game updates", "Library Checks → Check Game Updates compares your Switch updates with a "
+                                             "public, community-kept list of every Switch game's updates and their "
+                                             "release dates (github.com/blawar/titledb). It's downloaded to this "
+                                             "computer; nothing about your library is sent anywhere.")
+        self.upd_status = QLabel()
+        self.upd_status.setWordWrap(True)
+        form.addRow("Downloaded list:", self.upd_status)
+        self.upd_refresh = QComboBox()
+        for days, label in self.REFRESH:
+            self.upd_refresh.addItem(label, days)
+        self.upd_refresh.setCurrentIndex(max(0, self.upd_refresh.findData(self.cfg["titledb_refresh_days"])))
+        form.addRow("Download a fresh list:", self.upd_refresh)
+        form.addRow("", _note("Offline, the list you have is used. A fresh one is about 2 MB."))
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        self.upd_download = QPushButton(QIcon.fromTheme("download"), "Download Now")
+        self.upd_download.clicked.connect(self._download_titledb)
+        self.upd_delete = QPushButton(QIcon.fromTheme("edit-delete"), "Delete Downloaded List")
+        self.upd_delete.clicked.connect(self._delete_titledb)
+        rl.addWidget(self.upd_download)
+        rl.addWidget(self.upd_delete)
+        rl.addStretch(1)
+        form.addRow("", row)
+        form.addRow("PS4:", _note("There's no public list for PS4 updates. Right-click a PS4 package in ROM Verifier → "
+                                  "Look Up Updates Online opens its patch page (orbispatches.com) in your browser."))
+        self._upd_worker = None
+        self._show_titledb()
+        return w
+
+    def _show_titledb(self, error: str = ""):
+        import time as _t
+        from .. import updates as up
+        st = up.list_status()
+        if st["exists"]:
+            age = _t.time() - st["when"]
+            ago = ("just now" if age < 120 else f"{age / 60:.0f} minutes ago" if age < 3600 else
+                   f"{age / 3600:.0f} hours ago" if age < 86400 else f"{age / 86400:.0f} days ago")
+            n = st["games"]
+            text = f"Downloaded {ago} · {n:,} game{'' if n == 1 else 's'} · {st['size'] / 1048576:.1f} MB"
+        else:
+            text = "Not downloaded yet: it's fetched the first time you check, or with Download Now."
+        self.upd_status.setText(text + (f"<br><span style='color:#d1452f'>{error}</span>" if error else ""))
+        self.upd_delete.setEnabled(st["exists"])
+
+    def _download_titledb(self):
+        from .. import updates as up
+        from .common import Worker
+        self.upd_download.setEnabled(False)
+        self.upd_status.setText("Downloading…")
+        self._upd_worker = Worker(lambda _w: up.switch_versions(force=True), parent=self)
+        self._upd_worker.done.connect(lambda _db: (self.upd_download.setEnabled(True), self._show_titledb()))
+        self._upd_worker.failed.connect(lambda e: (self.upd_download.setEnabled(True),
+                                                   self._show_titledb(f"Couldn't download it: {e.split(': ', 1)[-1]}")))
+        self._upd_worker.start()
+
+    def _delete_titledb(self):
+        from .. import updates as up
+        up.delete_list()
+        self._show_titledb()
+
     def _chdman_page(self) -> QWidget:
         self.chdman_box = QWidget()
         QVBoxLayout(self.chdman_box).setContentsMargins(0, 0, 0, 0)
@@ -284,6 +351,11 @@ class SettingsDialog(QDialog):
             QMessageBox.information(self, "DATs", "DATs are still downloading. Close Settings when they're done.")
             self.nav.setCurrentRow(DATS)
             return True
+        if getattr(self, "_upd_worker", None) is not None and self._upd_worker.isRunning():
+            QMessageBox.information(self, "Game updates", "The update list is still downloading. Close Settings when "
+                                                          "it's done.")
+            self.nav.setCurrentRow(GAME_UPDATES)
+            return True
         if getattr(self, "_chdman", None) is not None and self._chdman.busy():
             QMessageBox.information(self, "chdman", "chdman is still being built or downloaded. Close Settings when "
                                                     "it's done, or cancel it.")
@@ -327,6 +399,7 @@ class SettingsDialog(QDialog):
                     procs=self.procs.value(), switch_keys=k)
         cfg["check_updates_at_launch"] = self.check_updates.isChecked()
         cfg["notify_popup"], cfg["notify_sound"] = self.notify_popup.isChecked(), self.notify_sound.isChecked()
+        cfg["titledb_refresh_days"] = self.upd_refresh.currentData()
         theme = self.theme.currentData()
         changed_theme = theme != (cfg["theme"] or "")
         cfg["theme"] = theme

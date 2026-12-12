@@ -145,7 +145,8 @@ the one you're in highlighted; click another to open it), the app's own few acti
 (`Ctrl+,`) and **☰** (check for updates, about, credits) on the right.
 
 **Settings** is one window shared by all three apps: *Library* (the folder, forgetting remembered scans), *DATs*
-(download, update, import, and which DAT each system folder uses), *Switch keys*, *Performance* (files and CHDs at once,
+(download, update, import, and which DAT each system folder uses), *Switch keys*, *Game updates* (the Switch update list: when it was fetched, how often, download or delete it),
+*Performance* (files and CHDs at once,
 unpacking CHDs in RAM or on the SSD, the temp folder), *Conversion* (ROM Optimizer's compression, hunk size, .iso
 detection, CPU threads), *chdman* (which one, its version, updating it) and *General* (theme, what happens when a long
 task ends, checking for new versions).

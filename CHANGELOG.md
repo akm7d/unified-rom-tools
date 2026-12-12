@@ -36,6 +36,8 @@ A simpler, shared layout for all three apps:
   *Newer update* chip and the banner's *Show Them* list the games with a newer update; reports include the column.
   Switch packages with an update merged into the game (whose records still say version 0) are recognised from the
   version the game itself shows: *Update merged in (1.4.0) · newest is update 5 (29 Apr 2020)*.
+- **Settings → Game updates**: when the downloaded list was fetched and how many games it has, how often a fresh one is
+  downloaded (every check, once a day, once a week, or never by itself), *Download Now* and *Delete Downloaded List*.
 - The Wii U DAT is no longer offered for download: Redump doesn't publish it, so the download always failed. If you have
   it, add it with *Add DAT File…*. When a DAT download gets a web page instead, the server's own reason is shown.
 

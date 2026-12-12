@@ -1102,7 +1102,7 @@ class VerifierWindow(QMainWindow):
             return
         from .. import updates as up
         self.act_updates.setEnabled(False)
-        self.statusBar().showMessage("Getting the Switch title list (once a day, ~1.7 MB)…", 5000)
+        self.statusBar().showMessage("Getting the Switch update list (how often: Settings → Game Updates)…", 5000)
         self.banner.clear()
         self._upd_started = time.monotonic()
         w = Worker(lambda _w: up.switch_versions(), parent=self)

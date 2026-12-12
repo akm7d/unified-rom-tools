@@ -353,3 +353,46 @@ def test_merged_game_row_in_the_update_column(windows, tmp_path):
     v._show_detail(v.proxy.index(0, 0), None)
     assert "all are up to date" not in banner
     v.model.clear()
+
+
+def test_game_updates_settings_page(windows, monkeypatch):
+    import json
+    import os
+    import time
+    from romtools import updates as up
+    from romtools.gui.settings import GAME_UPDATES, SettingsDialog
+    f = up._versions_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"0100abcd00010000": {"0": "2023-01-01"}, "0100eeee00020000": {"0": "2023-01-01"}}))
+    old = time.time() - 3 * 86400
+    os.utime(f, (old, old))
+    downloads = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def read(self):
+            downloads.append(1)
+            return json.dumps({"0100abcd00010000": {"0": "2023-01-01", "65536": "2024-01-01"}}).encode()
+    monkeypatch.setattr(up.urllib.request, "urlopen", lambda *a, **k: Resp())
+    d = SettingsDialog(windows["verifier"], GAME_UPDATES)
+    assert "2 games" in d.upd_status.text() and "3 days ago" in d.upd_status.text()
+    d.upd_refresh.setCurrentIndex(d.upd_refresh.findData(-1))     # never by itself
+    d.accept()
+    cfg = get_config()
+    assert cfg["titledb_refresh_days"] == -1
+    assert up.switch_versions() and not downloads                 # old, but "never": the one there is used
+    cfg["titledb_refresh_days"] = 7
+    up.switch_versions()
+    assert not downloads                                          # 3 days old, weekly
+    cfg["titledb_refresh_days"] = 1
+    assert "65536" in up.switch_versions()["0100abcd00010000"] and downloads == [1]
+    d = SettingsDialog(windows["verifier"], GAME_UPDATES)
+    assert "· 1 game ·" in d.upd_status.text()
+    d._delete_titledb()
+    assert not f.exists() and "Not downloaded yet" in d.upd_status.text() and not d.upd_delete.isEnabled()
+    d.reject()

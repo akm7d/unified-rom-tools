@@ -33,11 +33,42 @@ def _versions_file() -> Path:
     return CACHE_DIR / "titledb-versions.json"
 
 
-def switch_versions(force: bool = False, timeout: int = 60) -> dict:
-    """{base id (lower-case): {version str: date}}, refreshed when older than a day. Falls back to the
-    cached copy when offline."""
+def refresh_age() -> float | None:
+    """Seconds after which the list is downloaded again (Settings → Game Updates); None = never by itself."""
+    from .config import get_config
+    days = get_config()["titledb_refresh_days"]
+    if days is None:
+        return MAX_AGE
+    return None if days < 0 else days * 86400
+
+
+def list_status() -> dict:
+    """What's downloaded: {"exists", "when" (epoch), "size" (bytes), "games"}."""
     f = _versions_file()
-    fresh = f.is_file() and time.time() - f.stat().st_mtime < MAX_AGE
+    if not f.is_file():
+        return {"exists": False, "when": 0, "size": 0, "games": 0}
+    try:
+        games = len(json.loads(f.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        games = 0
+    st = f.stat()
+    return {"exists": True, "when": st.st_mtime, "size": st.st_size, "games": games}
+
+
+def delete_list() -> bool:
+    try:
+        _versions_file().unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def switch_versions(force: bool = False, timeout: int = 60) -> dict:
+    """{base id (lower-case): {version str: date}}, downloaded again when older than Settings say (once a day by
+    default). Falls back to the downloaded copy when offline."""
+    f = _versions_file()
+    age = refresh_age()
+    fresh = f.is_file() and (age is None or time.time() - f.stat().st_mtime < age)
     if force or not fresh:
         try:
             req = urllib.request.Request(TITLEDB_URL, headers={"User-Agent": "romtools"})
