@@ -131,3 +131,71 @@ def test_empty_folders_are_found_removed_and_made_again(tmp_path):
     assert (lib / "ps3/Game/PS3_GAME/USRDIR/empty").is_dir()
     assert rn.undo(j) == []
     assert a.is_file() and (lib / "snes/nothing").is_dir()
+
+
+# ---------------------------------------------------------------- cue / bin sets (they were never renamed before 1.19.0)
+
+def _cueset(tmp_path, cue_name, tracks, dat_tracks, game="Some Disc (USA)", cue_text=None, crlf=False):
+    """A cue sheet with its .bin tracks on disk, and the result a scan gives it."""
+    from romtools import scanner as sc
+    from romtools.hashing import Entry, HashSet
+    for t in tracks:
+        (tmp_path / t).write_bytes(b"x" * 2352)
+    nl = "\r\n" if crlf else "\n"
+    text = cue_text or "".join(f'FILE "{t}" BINARY{nl}  TRACK {i:02d} {"MODE2/2352" if i == 1 else "AUDIO"}{nl}'
+                               f"    INDEX 01 00:00:00{nl}" for i, t in enumerate(tracks, 1))
+    cue = tmp_path / cue_name
+    cue.write_bytes(text.encode("utf-8"))
+    item = sc.Item("psx", cue, "cueset", [tmp_path / t for t in tracks])
+    ers = [sc.EntryResult(Entry(t, HashSet(2352, "00000000", "", "")), d) for t, d in zip(tracks, dat_tracks)]
+    return sc.Result(item, sc.MISNAMED, game, "Sony - PlayStation", entries=ers)
+
+
+def test_cue_with_right_track_names_is_renamed(tmp_path):
+    import romtools.renamer as rn
+    tracks = [f"Some Disc (USA) (Track {i}).bin" for i in (1, 2)]
+    r = _cueset(tmp_path, "somedisc.cue", tracks, tracks)
+    ops = rn.validate(rn.plan_from_results([r]))
+    assert [(o.src.name, o.dst.name, o.kind) for o in ops] == [("somedisc.cue", "Some Disc (USA).cue", rn.FILE)]
+    assert all(o.ok for o in ops)
+
+
+def test_misnamed_tracks_are_renamed_and_the_cue_rewritten_and_undone_exactly(tmp_path):
+    import romtools.renamer as rn
+    old = ["somedisc 1.bin", "somedisc 2.bin"]
+    new = ["Some Disc (USA) (Track 1).bin", "Some Disc (USA) (Track 2).bin"]
+    r = _cueset(tmp_path, "somedisc.cue", old, new, crlf=True)
+    before = (tmp_path / "somedisc.cue").read_bytes()
+    ops = rn.validate(rn.add_playlist_ops(rn.plan_from_results([r])))
+    kinds = sorted((o.src.name, o.dst.name, o.kind) for o in ops)
+    assert kinds == [("somedisc 1.bin", new[0], rn.FILE), ("somedisc 2.bin", new[1], rn.FILE),
+                     ("somedisc.cue", "Some Disc (USA).cue", rn.CUE_EDIT)]
+    jpath, errors = rn.apply(ops)
+    assert not errors
+    cue = (tmp_path / "Some Disc (USA).cue").read_bytes()
+    assert b'FILE "Some Disc (USA) (Track 1).bin" BINARY\r\n' in cue and b"somedisc" not in cue    # line ends kept
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(new + ["Some Disc (USA).cue"])
+    assert not rn.undo(jpath)
+    assert (tmp_path / "somedisc.cue").read_bytes() == before                                 # byte for byte
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(old + ["somedisc.cue"])
+
+
+def test_playlist_follows_a_renamed_cue(tmp_path):
+    import romtools.renamer as rn
+    tracks = ["Some Disc (USA) (Disc 1) (Track 1).bin"]
+    r = _cueset(tmp_path, "disc1.cue", tracks, tracks, game="Some Disc (USA) (Disc 1)")
+    (tmp_path / "Some Disc.m3u").write_text("disc1.cue\n")
+    ops = rn.validate(rn.add_playlist_ops(rn.plan_from_results([r])))
+    m3u = next(o for o in ops if o.kind == rn.M3U_EDIT)
+    assert m3u.new_text == "Some Disc (USA) (Disc 1).cue\n"
+    assert not rn.apply(ops)[1] and (tmp_path / "Some Disc (USA).m3u").exists()
+
+
+def test_cue_set_not_renamed_when_it_isnt_misnamed_or_is_left_alone(tmp_path):
+    import dataclasses
+    import romtools.renamer as rn
+    from romtools import scanner as sc
+    tracks = ["Some Disc (USA) (Track 1).bin"]
+    r = _cueset(tmp_path, "x.cue", tracks, tracks)
+    assert rn.plan_from_results([dataclasses.replace(r, status=sc.VERIFIED)]) == []
+    assert rn.plan_from_results([dataclasses.replace(r, item=dataclasses.replace(r.item, keep="bios"))]) == []

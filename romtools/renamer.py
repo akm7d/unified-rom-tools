@@ -23,7 +23,8 @@ INVALID = re.compile(r'[/\x00]')
 # Characters that break Samba/Windows clients on a CIFS share
 CIFS_UNSAFE = re.compile(r'[\\:*?"<>|]')
 
-FILE, M3U_EDIT, RMDIR = "rename", "m3u-edit", "rmdir"
+FILE, M3U_EDIT, RMDIR, CUE_EDIT = "rename", "m3u-edit", "rmdir", "cue-edit"
+EDITS = (M3U_EDIT, CUE_EDIT)        # changes a text file's contents (and maybe its name), undoably
 
 
 @dataclass
@@ -31,8 +32,8 @@ class Op:
     src: Path
     dst: Path
     reason: str = ""
-    kind: str = FILE            # rename | m3u-edit | rmdir (an empty folder; src == dst)
-    new_text: str | None = None  # for m3u-edit
+    kind: str = FILE            # rename | m3u-edit | cue-edit | rmdir (an empty folder; src == dst)
+    new_text: str | None = None  # for m3u-edit / cue-edit
     raw: bytes | None = None    # … and as bytes, in the playlist's own encoding and line ends
     enabled: bool = True
     problem: str = ""
@@ -50,6 +51,10 @@ def plan_from_results(results, use_dat_ext: bool = False) -> list[Op]:
     from .scanner import MISNAMED, MISPLACED
     ops = []
     for r in results:
+        if r.item.kind == "cueset":
+            if r.status in (MISNAMED, MISPLACED) and r.game and not r.item.keep:
+                ops += _plan_cueset(r)
+            continue
         if r.status not in (MISNAMED, MISPLACED) or r.found_by == "package" or r.game == r.item.stem or not r.game \
                 or r.item.kind == "folder" or r.item.member or r.item.keep:
             continue  # a game inside a multi-game archive: renaming the archive after it would be wrong
@@ -58,10 +63,36 @@ def plan_from_results(results, use_dat_ext: bool = False) -> list[Op]:
             dat_ext = Path(r.entries[0].rom).suffix
             if dat_ext and dat_ext.lower() not in (".unh", ".bin"):  # headerless/generic DAT names
                 ext = dat_ext
-        if r.item.kind == "cueset":
-            continue  # cue/bin sets need cue rewrites; reported, not auto-renamed
         dst = r.item.path.with_name(r.game + ext)
         ops.append(Op(r.item.path, dst, f"DAT match: {r.dat}", system=r.item.system))
+    return ops
+
+
+_CUE_FILE_LINE = re.compile(r'^(\s*FILE\s+)("?)(.+?)\2(\s+\S+\s*)$', re.I | re.M)
+
+
+def _plan_cueset(r) -> list[Op]:
+    """A .cue with its tracks: the cue gets the DAT game's name; tracks whose names differ from the DAT's are renamed
+    too, and then the cue's FILE lines are rewritten to match (in its own encoding and line ends, undoably)."""
+    cue = r.item.path
+    folder = cue.parent
+    tracks = {er.entry.name: er.rom for er in r.entries
+              if er.rom and er.entry.name != er.rom and "/" not in er.entry.name and "\\" not in er.entry.name
+              and "/" not in er.rom and "\\" not in er.rom and (folder / er.entry.name).is_file()}
+    why = f"DAT match: {r.dat}"
+    ops = [Op(folder / old, folder / new, why + " (track)", system=r.item.system) for old, new in tracks.items()]
+    dst = cue.with_name(r.game + cue.suffix)
+    if tracks:
+        try:
+            sheet = textfile.read(cue)
+        except OSError:
+            return []                       # can't read it: nothing is planned rather than tracks without their cue
+        text = _CUE_FILE_LINE.sub(lambda m: m.group(1) + m.group(2) + tracks.get(m.group(3), m.group(3)) + m.group(2)
+                                  + m.group(4), sheet.text)
+        ops.append(Op(cue, dst, why + " (cue sheet updated for the renamed tracks)", CUE_EDIT, text,
+                      sheet.with_text(text).encode(), system=r.item.system))
+    elif dst != cue:
+        ops.append(Op(cue, dst, why, system=r.item.system))
     return ops
 
 
@@ -415,7 +446,7 @@ def plan_empty_folders(tree: FolderTree, ops: list[Op]) -> list[Op]:
 
 def add_playlist_ops(ops: list[Op]) -> list[Op]:
     """Add m3u edits for renamed discs, and rename playlists whose discs all got renamed."""
-    renames = {op.src: op.dst for op in ops if op.kind == FILE and op.enabled}
+    renames = {op.src: op.dst for op in ops if op.kind in (FILE, CUE_EDIT) and op.enabled}
     out = [op for op in ops if op.kind != M3U_EDIT]
     folders = {p.parent for p in renames}
     existing_dsts = {op.dst for op in out}
@@ -660,7 +691,7 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
     """Apply enabled, valid ops. Returns (journal path, list of error strings)."""
     todo = [op for op in validate(ops) if op.enabled and op.ok]
     files = [op for op in todo if op.kind == FILE]
-    edits = [op for op in todo if op.kind == M3U_EDIT]
+    edits = [op for op in todo if op.kind in EDITS]
     dirs = sorted((op for op in todo if op.kind == RMDIR), key=lambda op: -len(op.src.parts))
     JOURNAL_DIR.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -672,7 +703,7 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
     for op in edits:
         raw = op.src.read_bytes()
         new = op.raw if op.raw is not None else (op.new_text or "").encode("utf-8")
-        entries.append(JournalEntry(M3U_EDIT, str(op.src), str(op.dst), textfile.decode(raw).text, op.new_text,
+        entries.append(JournalEntry(op.kind, str(op.src), str(op.dst), textfile.decode(raw).text, op.new_text,
                                     base64.b64encode(raw).decode(), base64.b64encode(new).decode()))
     for op in dirs:                                 # last: the folders are empty by now
         entries.append(JournalEntry(RMDIR, str(op.src), str(op.dst)))
@@ -707,12 +738,14 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
                 if cache:
                     cache.rename(src, dst)
             else:
+                what = "cue sheet" if e.kind == CUE_EDIT else "playlist"
                 if not src.exists():
-                    raise OSError("playlist vanished")
-                missing = [l.strip() for l in (e.new_text or "").splitlines()
-                           if l.strip() and not l.startswith("#") and not (dst.parent / l.strip()).exists()]
-                if missing:  # a disc rename failed: leave the playlist as it was
-                    raise OSError(f"playlist not updated, missing {missing[0]}")
+                    raise OSError(f"{what} vanished")
+                refs = ([m.group(3) for m in _CUE_FILE_LINE.finditer(e.new_text or "")] if e.kind == CUE_EDIT else
+                        [l.strip() for l in (e.new_text or "").splitlines() if l.strip() and not l.startswith("#")])
+                missing = [ref for ref in refs if not (dst.parent / ref).exists()]
+                if missing:  # a track / disc rename failed: leave it as it was
+                    raise OSError(f"{what} not updated, missing {missing[0]}")
                 _make_parent(e, dst)
                 _write_bytes(src, base64.b64decode(e.new_raw))
                 if dst != src:

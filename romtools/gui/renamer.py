@@ -34,6 +34,10 @@ def op_action(op) -> tuple[str, bool]:
         return f"Update playlist + move into {op.dst.parent.name}/", True
     if op.kind == rn.M3U_EDIT:
         return ("Update playlist" + (" + rename" if op.dst != op.src else "")), False
+    if op.kind == rn.CUE_EDIT and op.move and op.dst.parent != op.src.parent:
+        return f"Update cue sheet + move into {op.dst.parent.name}/", True
+    if op.kind == rn.CUE_EDIT:
+        return ("Update cue sheet" + (" + rename" if op.dst != op.src else "")), False
     if not op.move or op.dst.parent == op.src.parent:
         return "Rename", False
     home = op.dst.parent
@@ -91,6 +95,7 @@ class HistoryDialog(QDialog):
         for i, e in enumerate(rows):
             old = QTableWidgetItem(Path(e["src"]).name)
             new = QTableWidgetItem(Path(e["dst"]).name + ("  (playlist edited)" if e["kind"] == rn.M3U_EDIT else
+                                                               "  (cue sheet edited)" if e["kind"] == rn.CUE_EDIT else
                                                                "  (empty folder removed)" if e["kind"] == rn.RMDIR else ""))
             if not e.get("done"):
                 for it in (old, new):
@@ -657,9 +662,9 @@ class RenamerWindow(QMainWindow):
                 new.setText("(removed)")
                 new.setForeground(QColor("#888"))
                 new.setFlags(new.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            if op.kind == rn.M3U_EDIT:
+            if op.kind in rn.EDITS:
                 new.setFlags(new.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                new.setToolTip("Playlist contents:\n" + (op.new_text or ""))
+                new.setToolTip(("Cue sheet" if op.kind == rn.CUE_EDIT else "Playlist") + " contents:\n" + (op.new_text or ""))
             self.table.setItem(r, C_NEW, new)
             prob = QTableWidgetItem(op.problem or "ok")
             prob.setFlags(prob.flags() & ~Qt.ItemFlag.ItemIsEditable)

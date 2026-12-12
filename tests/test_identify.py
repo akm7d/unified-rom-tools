@@ -315,11 +315,15 @@ def test_sort_apply_and_undo(lib):
     j, errs = renamer.apply(ops)
     assert not errs
     after = tree(lib)
-    assert sorted(after.values()) == sorted(before.values())                 # nothing lost, nothing changed
+    # nothing lost or changed, except the playlist, which now names the renamed cue sheet
+    m3u = "psx/x/Disc Game (USA).m3u"
+    assert (lib / m3u).read_bytes() == b"Disc Game (USA).cue\n"
+    assert sorted(v for k, v in after.items() if k != m3u) == sorted(v for k, v in before.items()
+                                                                     if k != "x/Disc Game.m3u")
     assert {k for k in after if k not in before} == {
         "Super Nintendo/Super Game (USA).sfc", "Super Nintendo/Super Game (USA).srm", "gba/Advance Game (USA).gba",
-        "psx/x/Disc Game.cue", "psx/x/Disc Game (USA) (Track 1).bin", "psx/x/Disc Game (USA) (Track 2).bin",
-        "psx/x/Disc Game.m3u", "genesis/hack.md"}
+        "psx/x/Disc Game (USA).cue", "psx/x/Disc Game (USA) (Track 1).bin", "psx/x/Disc Game (USA) (Track 2).bin",
+        m3u, "genesis/hack.md"}
     assert not any(r.misplaced for r in scan(lib))                           # and now everything is in its place
     assert renamer.undo(j) == []
     assert tree(lib) == before and not (lib / "genesis").exists() and not (lib / "psx").exists()
