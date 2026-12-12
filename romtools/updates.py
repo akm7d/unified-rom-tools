@@ -19,7 +19,6 @@ from .config import CACHE_DIR
 
 TITLEDB_URL = "https://raw.githubusercontent.com/blawar/titledb/master/versions.json"
 PS4_PATCH_PAGE = "https://orbispatches.com/{title_id}"
-MAX_AGE = 24 * 3600
 
 
 @dataclass
@@ -33,29 +32,44 @@ def _versions_file() -> Path:
     return CACHE_DIR / "titledb-versions.json"
 
 
-def refresh_age() -> float | None:
-    """Seconds after which the list is downloaded again (Settings → Game Updates); None = never by itself."""
-    from .config import get_config
-    days = get_config()["titledb_refresh_days"]
-    if days is None:
-        return MAX_AGE
-    return None if days < 0 else days * 86400
+class NoList(Exception):
+    """The Switch update list hasn't been downloaded yet (Settings → Game Updates → Update Now)."""
+
+
+def _meta_file() -> Path:
+    return CACHE_DIR / "titledb-versions.meta.json"
+
+
+def _meta() -> dict:
+    try:
+        return json.loads(_meta_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_meta(**vals) -> None:
+    m = {**_meta(), **vals}
+    _meta_file().parent.mkdir(parents=True, exist_ok=True)
+    _meta_file().write_text(json.dumps(m), encoding="utf-8")
 
 
 def list_status() -> dict:
-    """What's downloaded: {"exists", "when" (epoch), "size" (bytes), "games"}."""
+    """What's on this computer: {"exists", "when" (downloaded, epoch), "checked" (last asked for a newer one),
+    "size" (bytes), "games"}."""
     f = _versions_file()
     if not f.is_file():
-        return {"exists": False, "when": 0, "size": 0, "games": 0}
+        return {"exists": False, "when": 0, "checked": _meta().get("checked", 0), "size": 0, "games": 0}
     try:
         games = len(json.loads(f.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         games = 0
     st = f.stat()
-    return {"exists": True, "when": st.st_mtime, "size": st.st_size, "games": games}
+    return {"exists": True, "when": st.st_mtime, "checked": max(_meta().get("checked", 0), st.st_mtime),
+            "size": st.st_size, "games": games}
 
 
 def delete_list() -> bool:
+    _meta_file().unlink(missing_ok=True)
     try:
         _versions_file().unlink()
         return True
@@ -63,26 +77,55 @@ def delete_list() -> bool:
         return False
 
 
-def switch_versions(force: bool = False, timeout: int = 60) -> dict:
-    """{base id (lower-case): {version str: date}}, downloaded again when older than Settings say (once a day by
-    default). Falls back to the downloaded copy when offline."""
+def switch_versions() -> dict:
+    """{base id (lower-case): {version str: date}} from the copy on this computer. Never downloads: that's done by
+    refresh_list (Settings → Game Updates, or when an app starts if Settings say so). Raises NoList without a copy."""
     f = _versions_file()
-    age = refresh_age()
-    fresh = f.is_file() and (age is None or time.time() - f.stat().st_mtime < age)
-    if force or not fresh:
-        try:
-            req = urllib.request.Request(TITLEDB_URL, headers={"User-Agent": "romtools"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = resp.read()
-            json.loads(data)                       # only keep it if it parses
-            f.parent.mkdir(parents=True, exist_ok=True)
-            tmp = f.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(f)
-        except (OSError, ValueError):
-            if not f.is_file():
-                raise
-    return json.loads(f.read_text(encoding="utf-8"))
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise NoList("the Switch update list hasn't been downloaded yet (Settings → Game Updates → Update Now)") from None
+    except ValueError as exc:
+        raise NoList(f"the downloaded Switch update list can't be read ({exc}); update it in Settings → Game "
+                     f"Updates") from None
+
+
+def refresh_list(timeout: int = 60) -> str:
+    """Ask for a newer list; it's only downloaded when it changed (the server says whether). Returns "updated" or
+    "unchanged". Raises OSError / ValueError when it can't be had; the copy on this computer is kept then."""
+    import urllib.error
+    f = _versions_file()
+    m = _meta()
+    headers = {"User-Agent": "romtools"}
+    if f.is_file() and m.get("etag"):
+        headers["If-None-Match"] = m["etag"]
+    req = urllib.request.Request(TITLEDB_URL, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read()
+            etag = resp.headers.get("ETag", "")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304:                         # not changed since the copy here
+            _save_meta(checked=time.time())
+            return "unchanged"
+        raise
+    json.loads(data)                                # only keep it if it parses
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(f)
+    _save_meta(etag=etag, checked=time.time())
+    return "updated"
+
+
+def refresh_due() -> bool:
+    """Should an app that starts look for a newer list (Settings → Game Updates)?"""
+    from .config import get_config
+    days = get_config()["titledb_refresh_days"]
+    if days is None or days < 0:
+        return False
+    st = list_status()
+    return not st["exists"] or time.time() - st["checked"] >= days * 86400
 
 
 def switch_latest(base_id: str, db: dict) -> Latest | None:

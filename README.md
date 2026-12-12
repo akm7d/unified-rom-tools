@@ -58,8 +58,9 @@ content ID, required firmware, backport. Looking at the whole folder together, p
 when an update or DLC has no base game, DLC is for another region's version of your game, a file is a
 duplicate, or an update is older than another one you have. Switch packages need your own `prod.keys`
 (*Settings → Switch keys*: prod.keys, and title.keys for packages without a ticket; shared by all three apps). *Library Checks → Check Game Updates* compares your Switch updates with
-the newest one in the public, key-free title list (github.com/blawar/titledb, community-kept, fetched at most once
-a day). The **Update** column says it in words, e.g. *Up to date (update 4, 1 Feb 2024)* or *Update 5 available
+the newest one in the public, key-free title list (github.com/blawar/titledb, community-kept). The list is kept on
+this computer, so the check works offline; *Settings → Game updates* updates it (*Update Now*, or by itself when ROM
+Verifier starts), downloading it only when it changed. The **Update** column says it in words, e.g. *Up to date (update 4, 1 Feb 2024)* or *Update 5 available
 (10 May 2024) · you have 4*; the *Newer update* chip and the banner's *Show Them* list just those games. For PS4,
 right-click a package → *Look Up Updates Online* opens its patch page.
 For every other system the same check looks for a **newer revision** in your DATs: No-Intro and Redump name

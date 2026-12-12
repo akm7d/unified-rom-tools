@@ -219,27 +219,24 @@ class SettingsDialog(QDialog):
         form.addRow("", _note("Which chdman is used, and updating it: the chdman page."))
         return w
 
-    REFRESH = ((0, "Every time you check"), (1, "Once a day (recommended)"), (7, "Once a week"),
-               (-1, "Never by itself: only with Download Now"))
+    REFRESH = ((1, "When ROM Verifier starts, once a day (recommended)"), (7, "When ROM Verifier starts, once a week"),
+               (0, "Every time ROM Verifier starts"), (-1, "Never: only with Update Now"))
 
     def _game_updates_page(self) -> QWidget:
         w, form = self._page("Game updates", "Library Checks → Check Game Updates compares your Switch updates with a "
                                              "public, community-kept list of every Switch game's updates and their "
-                                             "release dates (github.com/blawar/titledb). It's downloaded to this "
-                                             "computer; nothing about your library is sent anywhere.")
+                                             "release dates (github.com/blawar/titledb). The list is kept on this "
+                                             "computer, so checking never downloads anything and works offline; it's "
+                                             "updated here. Nothing about your library is sent anywhere. Other "
+                                             "systems are checked for newer revisions with your DATs.")
         self.upd_status = QLabel()
         self.upd_status.setWordWrap(True)
-        form.addRow("Downloaded list:", self.upd_status)
-        self.upd_refresh = QComboBox()
-        for days, label in self.REFRESH:
-            self.upd_refresh.addItem(label, days)
-        self.upd_refresh.setCurrentIndex(max(0, self.upd_refresh.findData(self.cfg["titledb_refresh_days"])))
-        form.addRow("Download a fresh list:", self.upd_refresh)
-        form.addRow("", _note("Offline, the list you have is used. A fresh one is about 2 MB."))
+        form.addRow("Switch update list:", self.upd_status)
         row = QWidget()
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 0)
-        self.upd_download = QPushButton(QIcon.fromTheme("download"), "Download Now")
+        self.upd_download = QPushButton(QIcon.fromTheme("view-refresh"), "Update Now")
+        self.upd_download.setToolTip("Asks for a newer list; it's only downloaded (about 2 MB) when it changed")
         self.upd_download.clicked.connect(self._download_titledb)
         self.upd_delete = QPushButton(QIcon.fromTheme("edit-delete"), "Delete Downloaded List")
         self.upd_delete.clicked.connect(self._delete_titledb)
@@ -247,36 +244,51 @@ class SettingsDialog(QDialog):
         rl.addWidget(self.upd_delete)
         rl.addStretch(1)
         form.addRow("", row)
+        self.upd_refresh = QComboBox()
+        for days, label in self.REFRESH:
+            self.upd_refresh.addItem(label, days)
+        self.upd_refresh.setCurrentIndex(max(0, self.upd_refresh.findData(self.cfg["titledb_refresh_days"])))
+        form.addRow("Look for a newer list:", self.upd_refresh)
+        form.addRow("", _note("In the background, without slowing anything down; nothing is downloaded when the list "
+                              "hasn't changed."))
         form.addRow("PS4:", _note("There's no public list for PS4 updates. Right-click a PS4 package in ROM Verifier → "
                                   "Look Up Updates Online opens its patch page (orbispatches.com) in your browser."))
         self._upd_worker = None
         self._show_titledb()
         return w
 
-    def _show_titledb(self, error: str = ""):
+    @staticmethod
+    def _ago(when: float) -> str:
         import time as _t
+        age = _t.time() - when
+        return ("just now" if age < 120 else f"{age / 60:.0f} minutes ago" if age < 3600 else
+                f"{age / 3600:.0f} hours ago" if age < 86400 else f"{age / 86400:.0f} days ago")
+
+    def _show_titledb(self, note: str = "", error: str = ""):
         from .. import updates as up
         st = up.list_status()
         if st["exists"]:
-            age = _t.time() - st["when"]
-            ago = ("just now" if age < 120 else f"{age / 60:.0f} minutes ago" if age < 3600 else
-                   f"{age / 3600:.0f} hours ago" if age < 86400 else f"{age / 86400:.0f} days ago")
             n = st["games"]
-            text = f"Downloaded {ago} · {n:,} game{'' if n == 1 else 's'} · {st['size'] / 1048576:.1f} MB"
+            text = (f"Downloaded {self._ago(st['when'])} · {n:,} game{'' if n == 1 else 's'} · "
+                    f"{st['size'] / 1048576:.1f} MB")
+            if st["checked"] - st["when"] > 120:
+                text += f"<br>Last looked for a newer one {self._ago(st['checked'])}"
         else:
-            text = "Not downloaded yet: it's fetched the first time you check, or with Download Now."
-        self.upd_status.setText(text + (f"<br><span style='color:#d1452f'>{error}</span>" if error else ""))
+            text = "Not on this computer yet: press Update Now to get it."
+        self.upd_status.setText(text + (f"<br><b>{note}</b>" if note else "") +
+                                (f"<br><span style='color:#d1452f'>{error}</span>" if error else ""))
         self.upd_delete.setEnabled(st["exists"])
 
     def _download_titledb(self):
         from .. import updates as up
         from .common import Worker
         self.upd_download.setEnabled(False)
-        self.upd_status.setText("Downloading…")
-        self._upd_worker = Worker(lambda _w: up.switch_versions(force=True), parent=self)
-        self._upd_worker.done.connect(lambda _db: (self.upd_download.setEnabled(True), self._show_titledb()))
-        self._upd_worker.failed.connect(lambda e: (self.upd_download.setEnabled(True),
-                                                   self._show_titledb(f"Couldn't download it: {e.split(': ', 1)[-1]}")))
+        self.upd_status.setText("Looking for a newer list…")
+        self._upd_worker = Worker(lambda _w: up.refresh_list(), parent=self)
+        self._upd_worker.done.connect(lambda res: (self.upd_download.setEnabled(True), self._show_titledb(
+            "Updated to the newest list." if res == "updated" else "Already the newest list: nothing downloaded.")))
+        self._upd_worker.failed.connect(lambda e: (self.upd_download.setEnabled(True), self._show_titledb(
+            error=f"Couldn't reach it: {e.split(': ', 1)[-1]}. The list on this computer is still used.")))
         self._upd_worker.start()
 
     def _delete_titledb(self):

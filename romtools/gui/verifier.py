@@ -1110,7 +1110,8 @@ class VerifierWindow(QMainWindow):
         from .. import updates as up
         from ..revisions import RevisionIndex
         self.act_updates.setEnabled(False)
-        self.statusBar().showMessage("Checking for game updates and newer revisions…", 5000)
+        self.statusBar().showMessage("Checking for game updates and newer revisions (with the lists on this computer)…",
+                                     5000)
         self.banner.clear()
         self._upd_started = time.monotonic()
         dats, indexes = library.all_dats(self.cfg), self.indexes
@@ -1119,8 +1120,8 @@ class VerifierWindow(QMainWindow):
             db, err = None, ""
             if sw:
                 try:
-                    db = up.switch_versions()
-                except Exception as exc:  # noqa: BLE001 - the revisions are still worth showing
+                    db = up.switch_versions()           # the copy on this computer: never downloads
+                except up.NoList as exc:
                     err = str(exc)
             index = indexes.get(dats) if rev and dats else None
             revs = RevisionIndex((g.dat, g.name) for d in index.dats for g in d.games) if index else None
@@ -1170,7 +1171,8 @@ class VerifierWindow(QMainWindow):
             if n_merged:
                 details.append(f"{n_merged} with an update merged in can't be compared exactly.")
         elif rows:
-            summary.append(f"Switch: couldn't get the update list ({error.split(': ', 1)[-1] or 'offline?'})")
+            summary.append("Switch: no update list on this computer yet")
+            details.append("Get it in Settings → Game Updates → Update Now.")
         # ---- everything else: newer revisions in your DATs
         if rev_rows and rev_index is not None:
             with_revs, rev_newer = 0, set()
@@ -1200,8 +1202,25 @@ class VerifierWindow(QMainWindow):
         task_finished(self, "Game updates", "Checked " + "; ".join(summary) + ".",
                       getattr(self, "_upd_started", time.monotonic()), banner=self.banner,
                       details=" ".join((["See the Update column."] if newer else []) + details),
-                      action=("Show Them", lambda: self.update_chip.setChecked(True)) if newer else None,
-                      state="warn" if newer else "ok")
+                      action=("Show Them", lambda: self.update_chip.setChecked(True)) if newer else
+                      ("Open Settings", self._open_game_update_settings) if rows and db is None else None,
+                      state="warn" if newer or (rows and db is None) else "ok")
+
+    def refresh_game_list(self):
+        """Look for a newer Switch update list in the background when it's due (Settings → Game Updates). Quiet: a
+        failure only means the list on this computer stays in use."""
+        from .. import updates as up
+        if not up.refresh_due():
+            return
+        w = Worker(lambda _w: up.refresh_list(), parent=self)
+        w.done.connect(lambda res: res == "updated" and self.statusBar().showMessage(
+            "The Switch update list was updated (Settings → Game Updates).", 8000))
+        self._list_worker = w
+        w.start()
+
+    def _open_game_update_settings(self):
+        from .settings import GAME_UPDATES, open_settings
+        open_settings(self, GAME_UPDATES)
 
     def _recheck(self, res: list[sc.Result]):
         import dataclasses
@@ -1424,6 +1443,7 @@ def main():
     w = VerifierWindow()
     w.show()
     startup_update_check(w, "verifier")
+    QTimer.singleShot(4000, w.refresh_game_list)       # the Switch update list, if Settings → Game Updates says so
     sys.exit(app.exec())
 
 

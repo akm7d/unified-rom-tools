@@ -3,6 +3,14 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.19.0
+- **Check Game Updates works offline**: it only uses the update list on this computer and never downloads during a check.
+  Without a list yet, the banner says so, with *Open Settings*.
+- **Settings → Game updates → Update Now** asks for a newer Switch update list and downloads it only when it changed
+  (otherwise nothing is downloaded); the page shows when it was downloaded and when it was last looked at.
+- *Look for a newer list*: in the background when ROM Verifier starts, once a day (the default) or once a week, every
+  start, or never (only with Update Now).
+
 ## 1.18.0
 A simpler, shared layout for all three apps:
 - **The same top bar everywhere**: the three apps on the left (ROM Verifier, ROM Renamer, ROM Optimizer; the one you're in

@@ -355,20 +355,26 @@ def test_merged_game_row_in_the_update_column(windows, tmp_path):
     v.model.clear()
 
 
-def test_game_updates_settings_page(windows, monkeypatch):
+def test_game_update_list_is_local_and_updated_only_when_it_changed(windows, monkeypatch):
+    import io
     import json
     import os
     import time
+    import urllib.error
     from romtools import updates as up
     from romtools.gui.settings import GAME_UPDATES, SettingsDialog
-    f = up._versions_file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"0100abcd00010000": {"0": "2023-01-01"}, "0100eeee00020000": {"0": "2023-01-01"}}))
-    old = time.time() - 3 * 86400
-    os.utime(f, (old, old))
-    downloads = []
+    up.delete_list()
+    try:
+        up.switch_versions()
+        raise AssertionError("no list: should say so")
+    except up.NoList:
+        pass
+    calls, server = [], {"etag": '"v1"', "data": {"0100abcd00010000": {"0": "2023-01-01"}}}
 
     class Resp:
+        def __init__(self, body, etag):
+            self.body, self.headers = body, {"ETag": etag}
+
         def __enter__(self):
             return self
 
@@ -376,26 +382,48 @@ def test_game_updates_settings_page(windows, monkeypatch):
             pass
 
         def read(self):
-            downloads.append(1)
-            return json.dumps({"0100abcd00010000": {"0": "2023-01-01", "65536": "2024-01-01"}}).encode()
-    monkeypatch.setattr(up.urllib.request, "urlopen", lambda *a, **k: Resp())
+            return self.body
+
+    def urlopen(req, timeout=0):
+        calls.append(req.get_header("If-none-match"))
+        if req.get_header("If-none-match") == server["etag"]:
+            raise urllib.error.HTTPError(req.full_url, 304, "Not Modified", {}, io.BytesIO())
+        return Resp(json.dumps(server["data"]).encode(), server["etag"])
+    monkeypatch.setattr(up.urllib.request, "urlopen", urlopen)
     d = SettingsDialog(windows["verifier"], GAME_UPDATES)
-    assert "2 games" in d.upd_status.text() and "3 days ago" in d.upd_status.text()
-    d.upd_refresh.setCurrentIndex(d.upd_refresh.findData(-1))     # never by itself
-    d.accept()
+    assert "Not on this computer yet" in d.upd_status.text()
+    assert up.refresh_list() == "updated" and calls == [None]
+    assert up.switch_versions() == server["data"]
+    assert up.refresh_list() == "unchanged" and calls[-1] == '"v1"'          # asked, nothing downloaded
+    server.update(etag='"v2"', data={"0100abcd00010000": {"0": "2023-01-01", "65536": "2024-01-01"}})
+    assert up.refresh_list() == "updated" and "65536" in up.switch_versions()["0100abcd00010000"]
+    # when an app starts: by the schedule in Settings
     cfg = get_config()
-    assert cfg["titledb_refresh_days"] == -1
-    assert up.switch_versions() and not downloads                 # old, but "never": the one there is used
-    cfg["titledb_refresh_days"] = 7
-    up.switch_versions()
-    assert not downloads                                          # 3 days old, weekly
+    old = time.time() - 3 * 86400
+    os.utime(up._versions_file(), (old, old))
+    up._save_meta(checked=old)
+    for days, due in ((-1, False), (7, False), (1, True), (0, True)):
+        cfg["titledb_refresh_days"] = days
+        assert up.refresh_due() is due, days
     cfg["titledb_refresh_days"] = 1
-    assert "65536" in up.switch_versions()["0100abcd00010000"] and downloads == [1]
     d = SettingsDialog(windows["verifier"], GAME_UPDATES)
-    assert "· 1 game ·" in d.upd_status.text()
+    assert "3 days ago" in d.upd_status.text() and "· 1 game ·" in d.upd_status.text()
     d._delete_titledb()
-    assert not f.exists() and "Not downloaded yet" in d.upd_status.text() and not d.upd_delete.isEnabled()
+    assert not up._versions_file().exists() and "Not on this computer yet" in d.upd_status.text()
     d.reject()
+
+
+def test_check_without_a_list_points_to_settings(windows, tmp_path):
+    from romtools import scanner as sc
+    v = windows["verifier"]
+    v.model.clear()
+    pkg = {"platform": "switch", "base_id": "0100ABCD00020000", "kind": "Game", "contents": [{"kind": "Game", "version": 0}]}
+    r = sc.Result(sc.Item("switch", tmp_path / "g.nsp", "package"), sc.IDENTIFIED, chd_info={"package": pkg})
+    v.model.add(r)
+    v._show_updates([r], None, (), None, "no list")
+    assert v.banner.state == "warn" and "no update list on this computer" in v.banner.text.text()
+    assert v.banner.button.text() == "Open Settings"
+    v.model.clear()
 
 
 def test_tools_page_and_your_own_copy_of_a_tool(windows, tmp_path, monkeypatch):
