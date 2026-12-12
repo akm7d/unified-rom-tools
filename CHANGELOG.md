@@ -17,6 +17,8 @@ A simpler, shared layout for all three apps:
 - The library folder is shown on the left of ROM Verifier and Renamer and changed in Settings; a folder that can't be
   found (a network share that isn't connected) is marked.
 - ROM Optimizer's options panel only keeps what you choose per task (output, safety, jobs at once, PS4 updates).
+- A change in Settings reaches the other two apps when you switch to them, even when they're already open.
+- Settings keeps a key file or library on a network share that isn't mounted right now, instead of emptying it.
 
 ## 1.17.3
 - A new install's library folder is `ROMs` in your home folder (until you pick yours). It used to be the whole home
