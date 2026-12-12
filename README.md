@@ -62,6 +62,9 @@ the newest one in the public, key-free title list (github.com/blawar/titledb, co
 a day). The **Update** column says it in words, e.g. *Up to date (update 4, 1 Feb 2024)* or *Update 5 available
 (10 May 2024) · you have 4*; the *Newer update* chip and the banner's *Show Them* list just those games. For PS4,
 right-click a package → *Look Up Updates Online* opens its patch page.
+For every other system the same check looks for a **newer revision** in your DATs: No-Intro and Redump name
+re-releases *(Rev 1)*, *(Rev A)* or *(v1.1)*, so a game whose DAT lists a later revision of the same release (title,
+region and other tags alike) says *Newer revision in the DAT: Rev 1 · you have the original*. No download needed.
 
 1. **Settings → DATs** → *Download All Missing*. Disc systems get official **Redump** DATs; cartridge systems
    get **No-Intro** DATs (libretro mirror). *Add DAT File…* imports any Logiqx / ClrMamePro DAT

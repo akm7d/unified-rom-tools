@@ -34,6 +34,9 @@ A simpler, shared layout for all three apps:
 - **Check Game Updates** fills a new **Update** column in words ("Up to date (update 4, 1 Feb 2024)", "Update 5
   available (10 May 2024) · you have 4") instead of raw versions after an arrow in the Notes; DLC rows stay empty. A
   *Newer update* chip and the banner's *Show Them* list the games with a newer update; reports include the column.
+  It also checks **every other system for a newer revision** in your DATs (No-Intro and Redump name re-releases
+  "(Rev 1)", "(Rev A)", "(v1.1)"): *Newer revision in the DAT: Rev 1 · you have the original*, or *Newest revision (Rev 1)*.
+  Offline, no download; games with only one release stay empty.
   Switch packages with an update merged into the game (whose records still say version 0) are recognised from the
   version the game itself shows: *Update merged in (1.4.0) · newest is update 5 (29 Apr 2020)*.
 - **Settings → Game updates**: when the downloaded list was fetched and how many games it has, how often a fresh one is

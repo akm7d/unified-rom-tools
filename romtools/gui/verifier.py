@@ -302,9 +302,10 @@ class VerifierWindow(QMainWindow):
         self.act_fix.setEnabled(False)
         self.act_fix.triggered.connect(lambda: self.fix_media(self._fix_candidates()))
         self.act_updates = QAction(QIcon.fromTheme("system-software-update"), "Check Game Updates", self)
-        self.act_updates.setToolTip("Switch: compare your updates with the newest official version (public title "
-                                    "database, downloaded once a day).\nPS4: right-click a package → Look up "
-                                    "updates online.")
+        self.act_updates.setToolTip("Switch: compares your updates with the newest official one (a public list, "
+                                    "see Settings → Game Updates).\nEverything else: a newer revision of the same "
+                                    "release in your DATs (Rev 1, v1.1 …), no download needed.\nPS4: right-click a "
+                                    "package → Look Up Updates Online.")
         self.act_updates.triggered.connect(self.check_updates)
         tools = []
         for text, tip, func in (
@@ -396,8 +397,8 @@ class VerifierWindow(QMainWindow):
         self.update_chip.setCheckable(True)
         self.update_chip.setIcon(_dot(NEWER_UPDATE))
         self.update_chip.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.update_chip.setToolTip("Switch games with a newer update than the one you have (Library Checks → Check "
-                                    "Game Updates).\nClick to show only these.")
+        self.update_chip.setToolTip("Games with a newer update (Switch) or a newer revision in your DATs than the one "
+                                    "you have (Library Checks → Check Game Updates).\nClick to show only these.")
         self.update_chip.toggled.connect(lambda on: self.proxy.set(only_newer_update=on))
         self.update_chip.setVisible(False)
         chiprow.addWidget(self.update_chip)
@@ -1093,62 +1094,112 @@ class VerifierWindow(QMainWindow):
 
     # ------------------------------------------------------------------ game updates (Switch)
     def check_updates(self):
-        sw = [r for r in self.model.rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "switch"]
-        ps4 = [r for r in self.model.rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "ps4"]
-        if not sw:
-            QMessageBox.information(self, "Game updates", "Scan your Switch folder first (with your Switch keys set "
-                                    "in Settings)." + ("\n\nFor PS4 games, right-click a package → Look up updates "
-                                                       "online." if ps4 else ""))
+        """Switch: the newest official update, from the public title list (online). Everything else: a newer revision
+        of the same release in your DATs (offline)."""
+        rows = self.model.rows
+        sw = [r for r in rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "switch"]
+        ps4 = [r for r in rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "ps4"]
+        good = (sc.VERIFIED, sc.MISNAMED, sc.MISPLACED)
+        rev = [r for r in rows if r.game and r.dat and r.status in good and not (r.chd_info or {}).get("package")]
+        if not sw and not rev:
+            QMessageBox.information(self, "Game updates", "Scan your library first: Switch games are compared with "
+                                    "the newest official update, everything the DATs know with newer revisions." +
+                                    ("\n\nFor PS4 games, right-click a package → Look Up Updates Online." if ps4 else ""))
             return
+        from .. import library
         from .. import updates as up
+        from ..revisions import RevisionIndex
         self.act_updates.setEnabled(False)
-        self.statusBar().showMessage("Getting the Switch update list (how often: Settings → Game Updates)…", 5000)
+        self.statusBar().showMessage("Checking for game updates and newer revisions…", 5000)
         self.banner.clear()
         self._upd_started = time.monotonic()
-        w = Worker(lambda _w: up.switch_versions(), parent=self)
-        w.done.connect(lambda db: self._show_updates(sw, db))
+        dats, indexes = library.all_dats(self.cfg), self.indexes
+
+        def job(_w):
+            db, err = None, ""
+            if sw:
+                try:
+                    db = up.switch_versions()
+                except Exception as exc:  # noqa: BLE001 - the revisions are still worth showing
+                    err = str(exc)
+            index = indexes.get(dats) if rev and dats else None
+            revs = RevisionIndex((g.dat, g.name) for d in index.dats for g in d.games) if index else None
+            return db, err, revs
+
+        w = Worker(job, parent=self)
+        w.done.connect(lambda res: self._show_updates(sw, res[0], rev, res[2], res[1]))
         w.failed.connect(lambda e: (self.act_updates.setEnabled(True),
-                                    QMessageBox.warning(self, "Game updates", f"Couldn't get the title database:\n{e}")))
+                                    QMessageBox.warning(self, "Game updates", f"Couldn't check for updates:\n{e}")))
         self._upd_worker = w
         w.start()
 
-    def _show_updates(self, rows: list[sc.Result], db: dict):
+    def _show_updates(self, rows: list[sc.Result], db: dict | None, rev_rows: list[sc.Result] = (), rev_index=None,
+                      error: str = ""):
+        from .. import revisions as rv
         from .. import updates as up
         self.act_updates.setEnabled(True)
-        have: dict[str, tuple[int, str]] = {}      # base id -> (newest update you have, as the game shows it)
-        merged: dict[str, str] = {}                 # base id -> version a game with an update merged in shows
-        for r in rows:
-            p = r.chd_info["package"]
-            for c in p.get("contents", []):
-                if c["kind"] == "Update" and c["version"] >= have.get(p["base_id"], (0, ""))[0]:
-                    have[p["base_id"]] = (c["version"], c.get("display_version", ""))
-                if c["kind"] == "Game" and up.merged_version(c.get("display_version", "")):
-                    merged[p["base_id"]] = up.merged_version(c.get("display_version", ""))
-        newer: set[str] = set()
-        for r in rows:
-            p = r.chd_info["package"]
-            mine, disp = have.get(p["base_id"], (0, ""))
-            state, text, tip = up.describe(up.switch_latest(p["base_id"], db), mine, disp, merged.get(p["base_id"], ""))
-            r.chd_info["update"] = {"state": state, "text": text, "tip": tip}
-            r.note = r.note.split("  ⟶ ")[0]
-            if state == up.NEWER:
-                newer.add(p["base_id"])
+        newer: set[str] = set()                     # games with something newer (Switch base ids, DAT game names)
+        summary, details = [], []
+        # ---- Switch: the official title list
+        if rows and db is not None:
+            have: dict[str, tuple[int, str]] = {}      # base id -> (newest update you have, as the game shows it)
+            merged: dict[str, str] = {}                 # base id -> version a game with an update merged in shows
+            for r in rows:
+                p = r.chd_info["package"]
+                for c in p.get("contents", []):
+                    if c["kind"] == "Update" and c["version"] >= have.get(p["base_id"], (0, ""))[0]:
+                        have[p["base_id"]] = (c["version"], c.get("display_version", ""))
+                    if c["kind"] == "Game" and up.merged_version(c.get("display_version", "")):
+                        merged[p["base_id"]] = up.merged_version(c.get("display_version", ""))
+            sw_newer: set[str] = set()
+            for r in rows:
+                p = r.chd_info["package"]
+                mine, disp = have.get(p["base_id"], (0, ""))
+                state, text, tip = up.describe(up.switch_latest(p["base_id"], db), mine, disp,
+                                               merged.get(p["base_id"], ""))
+                r.chd_info["update"] = {"state": state, "text": text, "tip": tip}
+                r.note = r.note.split("  ⟶ ")[0]
+                if state == up.NEWER:
+                    sw_newer.add(p["base_id"])
+            newer |= sw_newer
+            games = len({r.chd_info["package"]["base_id"] for r in rows})
+            n_merged = len({b for b in merged if b not in have and b not in sw_newer})
+            summary.append(f"{games} Switch game(s): " + (
+                f"{len(sw_newer)} {'has' if len(sw_newer) == 1 else 'have'} a newer update" if sw_newer else
+                "no newer updates found" if n_merged else "all up to date"))
+            if n_merged:
+                details.append(f"{n_merged} with an update merged in can't be compared exactly.")
+        elif rows:
+            summary.append(f"Switch: couldn't get the update list ({error.split(': ', 1)[-1] or 'offline?'})")
+        # ---- everything else: newer revisions in your DATs
+        if rev_rows and rev_index is not None:
+            with_revs, rev_newer = 0, set()
+            for r in rev_rows:
+                d = rv.describe(rev_index.newest(r.dat, r.game))
+                if d is None:
+                    r.chd_info.pop("update", None)
+                    continue
+                with_revs += 1
+                r.chd_info["update"] = {"state": d[0], "text": d[1], "tip": d[2]}
+                if d[0] == "newer":
+                    rev_newer.add(r.game)
+            newer |= rev_newer
+            summary.append(f"{len(rev_rows)} other game(s): " + (
+                f"{len(rev_newer)} {'has' if len(rev_newer) == 1 else 'have'} a newer revision in the DAT" if rev_newer
+                else f"no newer revisions ({with_revs} have several, you have the newest)" if with_revs
+                else "none has other revisions"))
         self.model.dataChanged.emit(self.model.index(0, 0),
                                     self.model.index(len(self.model.rows) - 1, len(COLS) - 1))
-        games = len({r.chd_info["package"]["base_id"] for r in rows})
-        n_merged = len({b for b in merged if b not in have and b not in newer})
         self.update_chip.setText(f"Newer update: {len(newer)}")
         self.update_chip.setVisible(bool(newer))
         if not newer:
             self.update_chip.setChecked(False)
-        self.table.scrollTo(self.proxy.mapFromSource(self.model.index(self.model.rows.index(rows[0]), C_UPDATE)))
-        task_finished(self, "Game updates", f"Checked {games} Switch game(s): " +
-                      (f"{len(newer)} {'has' if len(newer) == 1 else 'have'} a newer update." if newer else
-                       "no newer updates found." if n_merged else "all are up to date."),
+        first = (rows or list(rev_rows) or [None])[0]
+        if first is not None:
+            self.table.scrollTo(self.proxy.mapFromSource(self.model.index(self.model.rows.index(first), C_UPDATE)))
+        task_finished(self, "Game updates", "Checked " + "; ".join(summary) + ".",
                       getattr(self, "_upd_started", time.monotonic()), banner=self.banner,
-                      details=("See the Update column." if newer else "") +
-                      (f" {n_merged} with an update merged in can't be compared exactly (see the Update column)."
-                       if n_merged else ""),
+                      details=" ".join((["See the Update column."] if newer else []) + details),
                       action=("Show Them", lambda: self.update_chip.setChecked(True)) if newer else None,
                       state="warn" if newer else "ok")
 
