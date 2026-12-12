@@ -396,3 +396,74 @@ def test_game_updates_settings_page(windows, monkeypatch):
     d._delete_titledb()
     assert not f.exists() and "Not downloaded yet" in d.upd_status.text() and not d.upd_delete.isEnabled()
     d.reject()
+
+
+def test_tools_page_and_your_own_copy_of_a_tool(windows, tmp_path, monkeypatch):
+    from romtools import compat
+    from romtools.gui.settings import TOOLS, SettingsDialog
+    mine = tmp_path / "my-nodtool"
+    mine.write_text("#!/bin/sh\necho 'nodtool 9.9.9'\n")
+    mine.chmod(0o755)
+    d = SettingsDialog(windows["verifier"], TOOLS)
+    page = d._lazy[TOOLS]
+    page.worker.wait(30000)
+    assert set(page.found) == {"7z", "nodtool", "nsz", "nstool", "xdelta3"}
+    page.edits["nodtool"].setText(str(mine))
+    d.accept()
+    assert get_config()["tool_paths"] == {"nodtool": str(mine)}
+    assert compat.find_tool("nodtool") == str(mine)
+    from romtools.gui.settings_pages import tool_version
+    assert tool_version(str(mine), ["--version"]) == "9.9.9"
+    get_config()["tool_paths"] = {}
+    assert compat.find_tool("nodtool") != str(mine)
+
+
+def test_bios_page_keeps_its_folders(windows, tmp_path):
+    from romtools import bios as bi
+    from romtools.gui.settings import BIOS, SettingsDialog
+    bi.LIST.parent.mkdir(parents=True, exist_ok=True)
+    bi.LIST.write_text('game (\n\tname "System"\n\tcomment "Sony - PlayStation"\n'
+                       '\trom ( name scph5501.bin size 524288 crc 8d8cb7e4 md5 490f666e1afb15b7362b406ed1cea246 '
+                       'sha1 b05def971d8ec59f346f2d9ac21fb742e3eb6917 )\n)\n')
+    d = SettingsDialog(windows["verifier"], BIOS)
+    page = d._lazy[BIOS]
+    assert "· 1 BIOS file known ·" in page.status.text()
+    page.folders.clear()
+    page.folders.addItem(str(tmp_path))
+    d.accept()
+    assert get_config()["window_state"]["bios_folders"] == [str(tmp_path)]
+    d = SettingsDialog(windows["verifier"], BIOS)
+    d._lazy[BIOS]._delete()
+    assert not bi.LIST.exists() and "Not downloaded yet" in d._lazy[BIOS].status.text()
+    d.reject()
+
+
+def test_data_page_sizes_and_moving_settings_to_another_computer(windows, tmp_path, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+    from romtools.gui.settings import DATA, SettingsDialog
+    cfg = get_config()
+    cfg["workers"] = 6
+    cfg.save()
+    d = SettingsDialog(windows["verifier"], DATA)
+    page = d._lazy[DATA]
+    page.worker.wait(30000)
+    from PySide6.QtWidgets import QApplication
+    QApplication.processEvents()
+    assert page.sizes["Settings"].text() not in ("…", "")
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    page._export()
+    saved = json.loads(target.read_text())
+    assert saved["settings"]["workers"] == 6
+    saved["settings"]["workers"] = 2
+    saved["settings"]["not_a_setting"] = "ignored"
+    target.write_text(json.dumps(saved))
+    d.show()
+    page._import()
+    assert cfg["workers"] == 2 and "not_a_setting" not in cfg.data
+    assert d.result() == SettingsDialog.DialogCode.Accepted and not d.isVisible()
+    assert cfg["workers"] == 2                                   # closing didn't save the old fields over it

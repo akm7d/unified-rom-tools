@@ -101,8 +101,21 @@ def default_tmp_dir() -> str:
     return "/var/tmp/romtools"   # local disk, not tmpfs: DVD CHDs extract to ~4-8 GB
 
 
+def tool_override(name: str) -> str | None:
+    """Your own copy of a tool, chosen in Settings → Tools (keyed by the tool's first name, e.g. "7z")."""
+    try:
+        from .config import get_config
+        p = (get_config()["tool_paths"] or {}).get(name)
+    except Exception:  # noqa: BLE001 - settings not readable (yet): use the usual lookup
+        return None
+    return p if p and Path(p).is_file() else None
+
+
 def find_tool(*names: str) -> str | None:
-    """A bundled tool (tools/ next to the program) or one on PATH."""
+    """Your own copy (Settings → Tools), a bundled tool (tools/ next to the program), or one on PATH."""
+    own = tool_override(names[0]) if names else None
+    if own:
+        return own
     for n in names:
         exe = n + (".exe" if IS_WIN and not n.endswith(".exe") else "")
         bundled = app_dir() / "tools" / exe

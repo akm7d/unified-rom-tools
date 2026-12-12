@@ -97,6 +97,7 @@ DEFAULTS = {
     "check_updates_at_launch": True,  # look for a newer romtools release when an app starts (at most twice a day)
     "titledb_refresh_days": 1,       # Switch update list: download a fresh one after this many days (0 = every check,
                                      # -1 = never by itself, only with Settings → Game Updates → Download Now)
+    "tool_paths": {},                # Settings → Tools: your own copy of a tool, e.g. {"nodtool": "/opt/nodtool"}
     "notify_popup": True,            # a summary window when a task that took over a minute finishes
     "notify_sound": True,            # and a short sound
     "window_state": {},

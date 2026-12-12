@@ -146,6 +146,8 @@ the one you're in highlighted; click another to open it), the app's own few acti
 
 **Settings** is one window shared by all three apps: *Library* (the folder, forgetting remembered scans), *DATs*
 (download, update, import, and which DAT each system folder uses), *Switch keys*, *Game updates* (the Switch update list: when it was fetched, how often, download or delete it),
+*BIOS files* (the folders checked, the BIOS list), *Tools* (7-Zip, nodtool, nsz, nstool, xdelta3: version, your own
+copy), *Data and storage* (where everything is kept and how big it is; saving and loading all settings),
 *Performance* (files and CHDs at once,
 unpacking CHDs in RAM or on the SSD, the temp folder), *Conversion* (ROM Optimizer's compression, hunk size, .iso
 detection, CPU threads), *chdman* (which one, its version, updating it) and *General* (theme, what happens when a long

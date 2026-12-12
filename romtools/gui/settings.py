@@ -12,12 +12,15 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from ..config import get_config
 
-LIBRARY, DATS, KEYS, GAME_UPDATES, PERFORMANCE, CONVERSION, CHDMAN, GENERAL = range(8)
+LIBRARY, DATS, KEYS, GAME_UPDATES, BIOS, PERFORMANCE, CONVERSION, CHDMAN, TOOLS, DATA, GENERAL = range(11)
 PAGES = ((LIBRARY, "Library", "folder"), (DATS, "DATs", "view-list-details"),
          (KEYS, "Switch keys", "dialog-password"), (GAME_UPDATES, "Game updates", "system-software-update"),
-         (PERFORMANCE, "Performance", "speedometer"),
+         (BIOS, "BIOS files", "cpu"), (PERFORMANCE, "Performance", "speedometer"),
          (CONVERSION, "Conversion", "media-optical"), (CHDMAN, "chdman", "system-software-update"),
+         (TOOLS, "Tools", "applications-utilities"), (DATA, "Data and storage", "drive-harddisk"),
          (GENERAL, "General", "preferences-desktop-theme"))
+# pages made when first shown: they ask programs for their versions, measure folders or read lists
+LAZY = {TOOLS: "ToolsPage", BIOS: "BiosPage", DATA: "DataPage"}
 
 
 def _path_row(edit: QLineEdit, parent, title: str, folder: bool, filter_: str = "") -> QWidget:
@@ -83,6 +86,9 @@ class SettingsDialog(QDialog):
                     GAME_UPDATES: self._game_updates_page,
                     PERFORMANCE: self._performance_page, CONVERSION: self._conversion_page,
                     CHDMAN: self._chdman_page, GENERAL: self._general_page}
+        self._lazy: dict[int, QWidget] = {}         # LAZY pages made so far
+        for key in LAZY:
+            builders[key] = self._lazy_box
         for key, label, icon in PAGES:
             self.nav.addItem(QListWidgetItem(QIcon.fromTheme(icon), label))
             self.stack.addWidget(builders[key]())
@@ -307,7 +313,17 @@ class SettingsDialog(QDialog):
         return w
 
     # ------------------------------------------------------------------ behaviour
+    def _lazy_box(self) -> QWidget:
+        box = QWidget()
+        QVBoxLayout(box).setContentsMargins(0, 0, 0, 0)
+        return box
+
     def _show(self, row: int):
+        if row in LAZY and row not in self._lazy:
+            from . import settings_pages
+            page = getattr(settings_pages, LAZY[row])(self)
+            self.stack.widget(row).layout().addWidget(page)
+            self._lazy[row] = page
         if row == DATS:
             self._make_dats()
         if row == CHDMAN and self._chdman is None:
@@ -351,6 +367,11 @@ class SettingsDialog(QDialog):
             QMessageBox.information(self, "DATs", "DATs are still downloading. Close Settings when they're done.")
             self.nav.setCurrentRow(DATS)
             return True
+        if BIOS in getattr(self, "_lazy", {}) and self._lazy[BIOS].busy():
+            QMessageBox.information(self, "BIOS files", "The BIOS list is still downloading. Close Settings when "
+                                                        "it's done.")
+            self.nav.setCurrentRow(BIOS)
+            return True
         if getattr(self, "_upd_worker", None) is not None and self._upd_worker.isRunning():
             QMessageBox.information(self, "Game updates", "The update list is still downloading. Close Settings when "
                                                           "it's done.")
@@ -363,13 +384,33 @@ class SettingsDialog(QDialog):
             return True
         return False
 
+    def _finish_workers(self) -> None:
+        """Pages that look things up in the background (tool versions, folder sizes) finish first: a window can't
+        close under a running thread."""
+        for page in getattr(self, "_lazy", {}).values():
+            w = getattr(page, "worker", None)
+            if w is not None and w.isRunning():
+                w.cancel.set()
+                w.wait(20000)
+
+    def accept_loaded(self):
+        """Settings were loaded from a file (Data and storage): close without saving this window's fields over them."""
+        self._finish_workers()
+        QDialog.accept(self)
+
     def reject(self):
         if not self._dats_busy():
+            self._finish_workers()
             super().reject()
 
     def accept(self):
         if self._dats_busy():
             return
+        if TOOLS in self._lazy and self._lazy[TOOLS].missing():
+            self.nav.setCurrentRow(TOOLS)
+            if QMessageBox.question(self, "Tools", "This can't be found: " + ", ".join(self._lazy[TOOLS].missing()) +
+                                    ". Save it anyway?") != QMessageBox.StandardButton.Yes:
+                return
         from ..compat import default_tmp_dir
         # only what was changed here is checked: a saved path may just be on a share that isn't mounted right now
         k, t = self.keys.text().strip(), self.tkeys.text().strip()
@@ -400,6 +441,10 @@ class SettingsDialog(QDialog):
         cfg["check_updates_at_launch"] = self.check_updates.isChecked()
         cfg["notify_popup"], cfg["notify_sound"] = self.notify_popup.isChecked(), self.notify_sound.isChecked()
         cfg["titledb_refresh_days"] = self.upd_refresh.currentData()
+        if TOOLS in self._lazy:
+            cfg["tool_paths"] = self._lazy[TOOLS].values()
+        if BIOS in self._lazy:
+            cfg["window_state"]["bios_folders"] = self._lazy[BIOS].paths()
         theme = self.theme.currentData()
         changed_theme = theme != (cfg["theme"] or "")
         cfg["theme"] = theme
@@ -407,6 +452,7 @@ class SettingsDialog(QDialog):
         if changed_theme:
             from .common import apply_theme
             apply_theme(theme)
+        self._finish_workers()
         super().accept()
 
 
