@@ -1142,7 +1142,7 @@ class VerifierWindow(QMainWindow):
         self.table.scrollTo(self.proxy.mapFromSource(self.model.index(self.model.rows.index(rows[0]), C_UPDATE)))
         task_finished(self, "Game updates", f"Checked {games} Switch game(s): " +
                       (f"{len(newer)} {'has' if len(newer) == 1 else 'have'} a newer update." if newer else
-                       "all are up to date."),
+                       "no newer updates found." if n_merged else "all are up to date."),
                       getattr(self, "_upd_started", time.monotonic()), banner=self.banner,
                       details=("See the Update column." if newer else "") +
                       (f" {n_merged} with an update merged in can't be compared exactly (see the Update column)."

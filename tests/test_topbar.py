@@ -344,5 +344,7 @@ def test_merged_game_row_in_the_update_column(windows, tmp_path):
     v.model.add(r)
     v._show_updates([r], {"0100abcd00020000": {str(5 * 65536): "2020-04-29"}})
     assert v.model.data(v.model.index(0, C_UPDATE)).startswith("Update merged in (1.4.0)")
-    assert v.update_chip.isHidden() and "can't be compared exactly" in v.banner.text.text()
+    banner = v.banner.text.text()
+    assert v.update_chip.isHidden() and "no newer updates found" in banner and "compared exactly" in banner
+    assert "all are up to date" not in banner
     v.model.clear()
