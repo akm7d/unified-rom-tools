@@ -1,6 +1,6 @@
 # Unified Rom Tools (URT)
 
-**ROM Verifier, ROM Renamer & ROM Optimizer** (the code and settings folders are named `romtools`).
+**ROM Verifier, ROM Renamer & ROM Workshop** (the code and settings folders are named `romtools`).
 
 > **Disclaimer: written by AI.** This software was written by **Claude**, an AI model made by Anthropic, directed
 > and tested by its maintainer. It's provided as is, without warranty (see the GPL). It only renames, moves,
@@ -26,7 +26,7 @@ settings instead). On Linux, `./install.sh` inside the folder optionally adds me
 runs on distros with glibc 2.38 or newer (Ubuntu 24.04+, Debian 13, Fedora 39+, current Arch/CachyOS). To
 build either yourself, see [BUILDING.md](BUILDING.md).
 
-Adds `rom-verifier`, `rom-renamer` and `rom-optimizer` (old name `rom-converter` still works) to `~/.local/bin` and to your app menu (Games / Utilities).
+Adds `rom-verifier`, `rom-renamer` and `rom-workshop` (old names `rom-optimizer` and `rom-converter` still work) to `~/.local/bin` and to your app menu (Games / Utilities).
 Requirements (already present on this machine): `pyside6`, `mame-tools` (chdman), `7zip`. It also fetches the
 same pinned, checksum-verified `nodtool` (RVZ/CISO), `nsz` and `xdelta3` the builds bundle into `./tools`
 (`make tools` does just that step).
@@ -74,10 +74,10 @@ region and other tags alike) says *Newer revision in the DAT: Rev 1 · you have 
    (*Download and scan* / *Scan without them*, with *Don't ask again for these systems*).
 
 **Switch keys** (your own; romtools never includes any) are set in one place and used by all three apps:
-ROM Verifier → *Settings* → *Switch prod.keys* / *Switch title.keys*, or ROM Optimizer → *Convert & Extract* → *Options* →
+ROM Verifier → *Settings* → *Switch prod.keys* / *Switch title.keys*, or ROM Workshop → *Convert & Extract* → *Options* →
 *Switch keys* / *Title keys*. `prod.keys` is needed to read Switch packages and for NSZ / RomFS extraction;
 `title.keys` (hactool format, `rights ID = key`) only for content whose package carries no ticket. If a task
-needs one that isn't set, ROM Optimizer asks you to locate it.
+needs one that isn't set, ROM Workshop asks you to locate it.
 
 | Status | Meaning |
 |---|---|
@@ -144,7 +144,7 @@ are checked with Redump's DAT, `.wux` can't be checked.
 
 ## The top bar and Settings (all three apps)
 
-Every app has the same top bar: the three apps on the left (**ROM Verifier**, **ROM Renamer**, **ROM Optimizer**,
+Every app has the same top bar: the three apps on the left (**ROM Verifier**, **ROM Renamer**, **ROM Workshop**,
 the one you're in highlighted; click another to open it), the app's own few actions in the middle, and **Settings**
 (`Ctrl+,`) and **☰** (check for updates, about, credits) on the right.
 
@@ -153,7 +153,7 @@ the one you're in highlighted; click another to open it), the app's own few acti
 *BIOS files* (the folders checked, the BIOS list), *Tools* (7-Zip, nodtool, nsz, nstool, xdelta3: version, your own
 copy), *Data and storage* (where everything is kept and how big it is; saving and loading all settings),
 *Performance* (files and CHDs at once,
-unpacking CHDs in RAM or on the SSD, the temp folder), *Conversion* (ROM Optimizer's compression, hunk size, .iso
+unpacking CHDs in RAM or on the SSD, the temp folder), *Conversion* (ROM Workshop's compression, hunk size, .iso
 detection, CPU threads), *chdman* (which one, its version, updating it) and *General* (theme, what happens when a long
 task ends, checking for new versions).
 
@@ -193,7 +193,7 @@ Optionally **puts each game's base game, updates and DLC into one folder** (your
 there is one; only for games with more than one file by default). Moves are undoable too; folders created
 for them are removed again by Undo.
 
-## ROM Optimizer (formerly ROM Converter)
+## ROM Workshop (formerly ROM Optimizer, and before that ROM Converter)
 
 Converts, compresses, trims, patches and fixes ROMs and disc images. Three tabs, in the order you'd use them:
 **Convert & Extract** (pick a task, add files, run the queue), **ROM Storage Advisor** (find what can be stored

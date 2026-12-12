@@ -476,7 +476,7 @@ def show_credits(parent) -> None:
 
 
 APPS = (("verifier", "ROM Verifier", "rom-verifier"), ("renamer", "ROM Renamer", "rom-renamer"),
-        ("converter", "ROM Optimizer", "rom-optimizer"))
+        ("converter", "ROM Workshop", "rom-workshop"))
 
 
 def _launch(win, module: str, name: str) -> None:
@@ -488,7 +488,7 @@ def _launch(win, module: str, name: str) -> None:
 
 
 # ---------------------------------------------------------------- the top bar, the same in all three apps
-#   [ROM Verifier | ROM Renamer | ROM Optimizer]  this app's own actions …………  [Settings] [☰]
+#   [ROM Verifier | ROM Renamer | ROM Workshop]  this app's own actions …………  [Settings] [☰]
 
 def _about(win) -> None:
     from .. import __version__
@@ -497,7 +497,7 @@ def _about(win) -> None:
             f"</a>" if su.GITHUB_REPO else ""
     QMessageBox.about(win, "About Unified Rom Tools",
                       f"<b>Unified Rom Tools (URT) {__version__}</b><br>ROM Verifier, ROM Renamer and ROM "
-                      f"Optimizer.<br>Free software under the GNU GPL v3.0, without any warranty.{where}"
+                      f"Workshop.<br>Free software under the GNU GPL v3.0, without any warranty.{where}"
                       f"<br><br><b>Written by AI:</b> this software was written by Claude, an AI model made by "
                       f"Anthropic, directed and tested by its maintainer. Keep backups of anything you can't "
                       f"replace and check previews before applying changes.<br><br>Built on many open-source "

@@ -140,7 +140,7 @@ def check_selftest(report: Path, label: str) -> None:
 
 PORTABLE_TXT = """This copy of romtools is PORTABLE.
 
-While this file is here, ROM Verifier, ROM Renamer and ROM Optimizer keep their settings, DATs, hack/translation
+While this file is here, ROM Verifier, ROM Renamer and ROM Workshop keep their settings, DATs, hack/translation
 tags, rename history and remembered scans in the "data" folder next to the programs. Copy or move the whole
 folder (USB stick, another PC) and everything comes along.
 
@@ -255,7 +255,7 @@ def linux_tools(dest: Path) -> None:
 def source_tools() -> Path:
     """For running from the source checkout (install.sh launchers): put the same pinned, checksum-verified
     nodtool, nsz, nstool and xdelta3 the builds bundle into <repo>/tools, where romtools.compat.find_tool looks.
-    chdman and 7-Zip are left to the system (and ROM Optimizer's chdman choice), as before."""
+    chdman and 7-Zip are left to the system (and ROM Workshop's chdman choice), as before."""
     dest = ROOT / "tools"
     dest.mkdir(exist_ok=True)
     xd = PINS["xdelta3"]

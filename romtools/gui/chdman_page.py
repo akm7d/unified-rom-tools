@@ -93,7 +93,7 @@ class ChdmanPage(QWidget):
         head = QLabel("<b>chdman</b>")
         lay.addWidget(head)
         note = QLabel("<small>MAME's tool for CHD files. All three apps use the one chosen here: ROM Verifier and "
-                      "Renamer to check CHDs, ROM Optimizer to make and unpack them.</small>")
+                      "Renamer to check CHDs, ROM Workshop to make and unpack them.</small>")
         note.setWordWrap(True)
         lay.addWidget(note)
         lay.addWidget(info)

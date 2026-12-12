@@ -919,7 +919,7 @@ def _fuzzy(path: Path, size: int, header: int, index: DatIndex, dats: set[str]) 
             g = hit_for(n, c2, m2, s2)
             if g:
                 return {"game": g.name, "dat": g.dat, "tag": "Trimmed",
-                        "what": f"“{g.name}” with its unused end cut off ({n - size:,} bytes; ROM Optimizer can "
+                        "what": f"“{g.name}” with its unused end cut off ({n - size:,} bytes; ROM Workshop can "
                                 f"untrim it)"}
     return None
 

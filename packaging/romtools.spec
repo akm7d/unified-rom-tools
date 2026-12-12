@@ -1,5 +1,5 @@
 # PyInstaller spec shared by the Linux and Windows builds (run by packaging/build.py).
-# One Analysis, three launchers (Verifier / Renamer / Optimizer) sharing one runtime folder;
+# One Analysis, launchers (Verifier / Renamer / Workshop, plus the Workshop's old name) sharing one runtime folder;
 # romtools/__main__.py picks the app from the launcher's name.
 import os
 import sys
@@ -12,13 +12,15 @@ ICONS = Path(os.environ.get("ROMTOOLS_ICON_DIR", ROOT / "build" / "icons"))
 APPS = [  # (module, Windows name, Linux name, icon)
     ("verifier", "ROM Verifier", "rom-verifier", "rom-verifier"),
     ("renamer", "ROM Renamer", "rom-renamer", "rom-renamer"),
-    ("converter", "ROM Optimizer", "rom-optimizer", "rom-optimizer"),
+    ("converter", "ROM Workshop", "rom-workshop", "rom-workshop"),
+    # its name until 1.19.0: shortcuts to it, and 1.19.0's updater (which starts the new version by this name), work
+    ("converter", "ROM Optimizer", "rom-optimizer", "rom-workshop"),
 ]
 
 a = Analysis(
     [str(ROOT / "romtools" / "__main__.py")],
     pathex=[str(ROOT)],
-    hiddenimports=[f"romtools.gui.{m}" for m, *_ in APPS] + ["romtools.gui.datdialog"],
+    hiddenimports=[f"romtools.gui.{m}" for m in dict.fromkeys(m for m, *_ in APPS)] + ["romtools.gui.datdialog"],
     datas=[(str(ROOT / "icons"), "icons"), (str(ROOT / "packaging" / "theme"), "theme"),
            (str(ROOT / "CREDITS.md"), "."), (str(ROOT / "LICENSE"), ".")],
     excludes=["tkinter", "unittest", "pydoc_data", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtNetwork"],

@@ -22,7 +22,7 @@ if [ "$(uname -s)" = Linux ]; then
 fi
 
 for app in verifier renamer converter; do
-  name="rom-$app"; [ "$app" = converter ] && name=rom-optimizer
+  name="rom-$app"; [ "$app" = converter ] && name=rom-workshop
   cat > "$BIN/$name" <<SH
 #!/bin/sh
 export PYTHONPATH="$HERE\${PYTHONPATH:+:\$PYTHONPATH}"
@@ -64,22 +64,24 @@ Categories=Game;Utility;Emulator;
 Keywords=rom;rename;redump;nointro;dat;m3u;
 StartupWMClass=rom-renamer
 D
-cat > "$APPS/rom-optimizer.desktop" <<D
+cat > "$APPS/rom-workshop.desktop" <<D
 [Desktop Entry]
 Type=Application
-Name=ROM Optimizer
+Name=ROM Workshop
 GenericName=ROM converter, compressor and patcher
 Comment=Convert, compress, trim, patch and fix ROMs and disc images; find space savings
-Exec=$(exec_value "$BIN/rom-optimizer")
-Icon=rom-optimizer
+Exec=$(exec_value "$BIN/rom-workshop")
+Icon=rom-workshop
 Terminal=false
 Categories=Game;Utility;Emulator;
 Keywords=rom;chd;chdman;convert;compress;patch;rvz;nsz;trim;iso;cue;gdi;
-StartupWMClass=rom-optimizer
+StartupWMClass=rom-workshop
 D
-# renamed from ROM Converter in 1.3.0: keep the old command working, drop the old menu entry
-ln -sf "$BIN/rom-optimizer" "$BIN/rom-converter"
-rm -f "$APPS/rom-converter.desktop" "$ICONS/rom-converter.svg"
+# renamed (ROM Converter until 1.3.0, ROM Optimizer until 1.19.0): keep the old commands working, drop the old menu entries
+for old in converter optimizer; do
+  ln -sf "$BIN/rom-workshop" "$BIN/rom-$old"
+  rm -f "$APPS/rom-$old.desktop" "$ICONS/rom-$old.svg"
+done
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
-echo "Installed: rom-verifier, rom-renamer, rom-optimizer (rom-converter still works) (menu: Games / Utilities)"
+echo "Installed: rom-verifier, rom-renamer, rom-workshop (rom-optimizer and rom-converter still work) (menu: Games / Utilities)"

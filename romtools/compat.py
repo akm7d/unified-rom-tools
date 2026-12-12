@@ -167,7 +167,7 @@ def trash(path: Path) -> bool:
 
 
 APP_FILES = {"verifier": ("ROM Verifier.exe", "rom-verifier"), "renamer": ("ROM Renamer.exe", "rom-renamer"),
-             "converter": ("ROM Optimizer.exe", "rom-optimizer")}
+             "converter": ("ROM Workshop.exe", "rom-workshop")}
 
 
 def app_file(folder: Path, module: str) -> Path:

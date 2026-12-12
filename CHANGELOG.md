@@ -3,6 +3,13 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.20.0
+- **ROM Optimizer is now ROM Workshop.** It converts, compresses, trims, patches and fixes, so "Optimizer" undersold it.
+  The program is `ROM Workshop.exe` / `rom-workshop`. The old names still start it: `ROM Optimizer.exe` /
+  `rom-optimizer` stay in the folder (for your shortcuts, and so 1.19.0's updater can start this version), and
+  `rom-optimizer` / `rom-converter` stay in ~/.local/bin. On Linux, `install.sh` replaces the old menu entry.
+  Settings are unchanged.
+
 ## 1.19.0
 - **Check Game Updates works offline**: it only uses the update list on this computer and never downloads during a check.
   Without a list yet, the banner says so, with *Open Settings*.

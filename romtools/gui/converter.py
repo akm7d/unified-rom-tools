@@ -1,4 +1,4 @@
-"""ROM Optimizer (formerly ROM Converter): task queue (convert / compress / trim / fix / playlists), ROM patching,
+"""ROM Workshop (formerly ROM Optimizer / ROM Converter): task queue (convert / compress / trim / fix / playlists), ROM patching,
 the ROM Storage Advisor, and advanced chdman tools (every command, version & updates)."""
 
 from __future__ import annotations
@@ -1893,7 +1893,7 @@ class SpaceTab(QWidget):
 class ConverterWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ROM Optimizer")
+        self.setWindowTitle("ROM Workshop")
         self.resize(1400, 860)
         self._busy = 0
         build_top_bar(self, "converter", [])
@@ -1953,10 +1953,10 @@ class ConverterWindow(QMainWindow):
         self._apply_queue_state()
         if active:
             self.tabs.setTabText(0, f"Convert && Extract ({finished}/{total})")
-            self.setWindowTitle(f"ROM Optimizer — {p * 100:.0f}% · {finished}/{total} jobs")
+            self.setWindowTitle(f"ROM Workshop — {p * 100:.0f}% · {finished}/{total} jobs")
         else:
             self.tabs.setTabText(0, "Convert && Extract")
-            self.setWindowTitle(getattr(self, "base_title", "ROM Optimizer"))
+            self.setWindowTitle(getattr(self, "base_title", "ROM Workshop"))
 
     def set_busy(self, on: bool):
         self._busy += 1 if on else -1
@@ -1983,7 +1983,7 @@ class ConverterWindow(QMainWindow):
 
 
 def main():
-    app = make_app("ROM Optimizer", "rom-optimizer")
+    app = make_app("ROM Workshop", "rom-workshop")
     app.setApplicationVersion(__version__)
     w = ConverterWindow()
     w.show()

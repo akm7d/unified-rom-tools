@@ -50,7 +50,7 @@ def _ends(win):
 
 def test_same_switcher_and_right_end_in_all_three(windows):
     seen = {m: _ends(w)[:2] for m, w in windows.items()}
-    assert {tuple(l) for l, _r in seen.values()} == {("ROM Verifier", "ROM Renamer", "ROM Optimizer")}
+    assert {tuple(l) for l, _r in seen.values()} == {("ROM Verifier", "ROM Renamer", "ROM Workshop")}
     assert {tuple(r) for _l, r in seen.values()} == {("Settings", "☰")}
 
 
@@ -70,7 +70,7 @@ def test_shortcuts_still_work_from_menus(windows):
     assert "Ctrl+," in reachable(windows["converter"])
 
 
-def test_settings_saves_for_all_apps_and_the_optimizer_takes_it_over(windows, tmp_path):
+def test_settings_saves_for_all_apps_and_the_workshop_takes_it_over(windows, tmp_path):
     from romtools.gui.settings import SettingsDialog
     keys = tmp_path / "prod.keys"
     keys.write_text("# made-up test file\n")
@@ -160,7 +160,7 @@ def test_settings_changed_in_another_app_reach_this_one(windows, tmp_path, monke
     assert called == []                                      # nothing new: nothing to take over
 
 
-def test_optimizer_has_no_chdman_tab_and_settings_has_a_chdman_page(windows, monkeypatch):
+def test_workshop_has_no_chdman_tab_and_settings_has_a_chdman_page(windows, monkeypatch):
     from romtools.gui.settings import CHDMAN, SettingsDialog
     tabs = windows["converter"].tabs
     assert [tabs.tabText(i) for i in range(tabs.count())] == ["Convert && Extract", "ROM Storage Advisor",
@@ -516,3 +516,14 @@ def test_switching_apps_finds_the_folder_and_explains_a_missing_app(tmp_path, mo
         raise AssertionError("should have said so")
     except OSError as exc:
         assert compat.APP_FILES["converter"][0 if compat.IS_WIN else 1] in str(exc) and "antivirus" in str(exc)
+
+
+def test_every_launcher_name_starts_the_right_app(monkeypatch):
+    import sys
+    from romtools.__main__ import pick_app
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    for exe, app in (("ROM Verifier.exe", "verifier"), ("rom-renamer", "renamer"), ("ROM Workshop.exe", "converter"),
+                     ("rom-workshop", "converter"), ("ROM Optimizer.exe", "converter"), ("rom-optimizer", "converter"),
+                     ("rom-converter", "converter")):
+        monkeypatch.setattr(sys, "executable", f"/x/{exe}")
+        assert pick_app([exe]) == app, exe

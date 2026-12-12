@@ -104,8 +104,8 @@ def test_packaged_builds_start_the_right_programs(monkeypatch, tmp_path, win):
     monkeypatch.setattr(compat, "IS_WIN", win)
     monkeypatch.setattr(compat, "app_dir", lambda: tmp_path)
     names = {m: Path(compat.app_command(m)[0]).name for m in ("verifier", "renamer", "converter")}
-    assert names == ({"verifier": "ROM Verifier.exe", "renamer": "ROM Renamer.exe", "converter": "ROM Optimizer.exe"} if win
-                     else {"verifier": "rom-verifier", "renamer": "rom-renamer", "converter": "rom-optimizer"})
+    assert names == ({"verifier": "ROM Verifier.exe", "renamer": "ROM Renamer.exe", "converter": "ROM Workshop.exe"} if win
+                     else {"verifier": "rom-verifier", "renamer": "rom-renamer", "converter": "rom-workshop"})
     assert selfupdate.launcher(tmp_path, "renamer") == compat.app_command("renamer")
     made = "".join(f.read_text(encoding="utf-8") for f in (Path(__file__).parent.parent / "packaging").glob("*.spec"))
     assert all(n.removesuffix(".exe") in made for n in names.values())          # what the build really makes

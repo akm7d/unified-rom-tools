@@ -1,4 +1,4 @@
-"""One Settings window shared by ROM Verifier, ROM Renamer and ROM Optimizer (pages on the left, one page shown)."""
+"""One Settings window shared by ROM Verifier, ROM Renamer and ROM Workshop (pages on the left, one page shown)."""
 
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ class SettingsDialog(QDialog):
         from .. import packages as _pk
         w, form = self._page("Switch keys", "Your own console keys, read but never copied. Needed to read Switch "
                                             "packages' names and versions, and for NSZ and RomFS / ExeFS in ROM "
-                                            "Optimizer. No keys are included with these apps.")
+                                            "Workshop. No keys are included with these apps.")
         # what is saved, even when it can't be reached right now (keys on a network share that isn't mounted);
         # only when nothing is saved, one found in ~/.switch or the library is offered
         saved = self.cfg["switch_keys"] or (self.cfg["window_state"].get("converter_opts") or {}).get("switch_keys") or ""
@@ -181,7 +181,7 @@ class SettingsDialog(QDialog):
 
     def _conversion_page(self) -> QWidget:
         from .. import converter as cv
-        w, form = self._page("Conversion", "Defaults for ROM Optimizer's conversions. The chdman defaults give the "
+        w, form = self._page("Conversion", "Defaults for ROM Workshop's conversions. The chdman defaults give the "
                                            "best compatibility with emulators.")
         saved = self.cfg["window_state"].get("converter_opts", {})
         self.cd_codec, self.dvd_codec = QComboBox(), QComboBox()
