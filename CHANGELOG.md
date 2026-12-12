@@ -34,6 +34,8 @@ A simpler, shared layout for all three apps:
 - **Check Game Updates** fills a new **Update** column in words ("Up to date (update 4, 1 Feb 2024)", "Update 5
   available (10 May 2024) · you have 4") instead of raw versions after an arrow in the Notes; DLC rows stay empty. A
   *Newer update* chip and the banner's *Show Them* list the games with a newer update; reports include the column.
+  Switch packages with an update merged into the game (whose records still say version 0) are recognised from the
+  version the game itself shows: *Update merged in (1.4.0) · newest is update 5 (29 Apr 2020)*.
 - The Wii U DAT is no longer offered for download: Redump doesn't publish it, so the download always failed. If you have
   it, add it with *Add DAT File…*. When a DAT download gets a web page instead, the server's own reason is shown.
 

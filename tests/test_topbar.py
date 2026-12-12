@@ -318,3 +318,31 @@ def test_check_game_updates_fills_the_update_column(windows, tmp_path):
     v.update_chip.setChecked(False)
     assert v.proxy.rowCount() == 3
     v.model.clear()
+
+
+def test_an_update_merged_into_the_game_is_recognised():
+    """Some tools merge an update into the game but leave its records at version 0 (seen in packages made by an old merging tool)."""
+    from romtools import updates as up
+    assert up.merged_version("1.4.0") == "1.4.0"
+    for base in ("", "1.0", "1.0.0", "1.0.2", "1.00"):
+        assert up.merged_version(base) == ""
+    L = up.Latest("0100ABCD00020000", 5 * 65536, "2020-04-29")
+    state, text, tip = up.describe(L, 0, "", "1.4.0")
+    assert state == "merged" and text == "Update merged in (1.4.0) · newest is update 5 (29 Apr 2020)"
+    assert "version 0" in tip and "can't be read" in tip
+    assert up.describe(L, 5 * 65536, "1.5.0", "1.4.0")[0] == "current"      # a separate update you have wins
+
+
+def test_merged_game_row_in_the_update_column(windows, tmp_path):
+    from romtools import scanner as sc
+    from romtools.gui.verifier import C_UPDATE
+    v = windows["verifier"]
+    v.model.clear()
+    pkg = {"platform": "switch", "base_id": "0100ABCD00020000", "kind": "Game + 2 DLC",
+           "contents": [{"kind": "Game", "version": 0, "display_version": "1.4.0"}, {"kind": "DLC", "version": 0}]}
+    r = sc.Result(sc.Item("switch", tmp_path / "merged.nsp", "package"), sc.IDENTIFIED, chd_info={"package": pkg})
+    v.model.add(r)
+    v._show_updates([r], {"0100abcd00020000": {str(5 * 65536): "2020-04-29"}})
+    assert v.model.data(v.model.index(0, C_UPDATE)).startswith("Update merged in (1.4.0)")
+    assert v.update_chip.isHidden() and "can't be compared exactly" in v.banner.text.text()
+    v.model.clear()

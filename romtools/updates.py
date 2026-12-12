@@ -64,7 +64,14 @@ def switch_latest(base_id: str, db: dict) -> Latest | None:
 
 UPDATE_STEP = 65536      # a Switch update's version goes up by this much each time: v262144 is update 4
 
-CURRENT, NEWER, NONE_RELEASED, UNKNOWN = "current", "newer", "none released", "unknown"
+CURRENT, NEWER, NONE_RELEASED, UNKNOWN, MERGED = "current", "newer", "none released", "unknown", "merged"
+
+
+def merged_version(game_display: str) -> str:
+    """A game without a separate update whose own data shows a version past 1.0.x has one merged in (some tools build
+    "merged" packages whose records still say version 0). Returns that version, or "" for a plain base game."""
+    v = (game_display or "").strip()
+    return v if v and not (v == "1.0" or v.startswith("1.0.") or v.startswith("1.00")) else ""
 
 
 def _when(date: str) -> str:
@@ -77,9 +84,10 @@ def _when(date: str) -> str:
     return f"{d.day} {d.strftime('%b')} {d.year}"
 
 
-def describe(latest: Latest | None, mine: int, mine_display: str = "") -> tuple[str, str, str]:
+def describe(latest: Latest | None, mine: int, mine_display: str = "", merged: str = "") -> tuple[str, str, str]:
     """(state, short text for the Update column, longer text for its tooltip). ``mine``: the raw version of the newest
-    update you have (0 = none); ``mine_display``: its version as the game shows it ("1.6.0")."""
+    update you have (0 = none); ``mine_display``: its version as the game shows it ("1.6.0"); ``merged``: the version
+    the game shows when an update is merged into it (see merged_version)."""
     src = "From the public Switch title list (github.com/blawar/titledb), checked at most once a day."
     if latest is None:
         return UNKNOWN, "Not in the update list", "This game isn't in the title list, so it can't be compared.\n" + src
@@ -88,6 +96,12 @@ def describe(latest: Latest | None, mine: int, mine_display: str = "") -> tuple[
     yours = f"update {have}" + (f" ({mine_display})" if mine_display else "") if mine else "none"
     if newest == 0:
         return NONE_RELEASED, "No updates released", "No update has been released for this game.\n" + src
+    if merged and not mine:
+        return MERGED, f"Update merged in ({merged}) · newest is update {newest} ({when})", \
+            (f"An update is merged into this package: the game's own data shows version {merged}, although the "
+             f"package's records still say version 0 (some tools build merged packages like that). Which update number "
+             f"that is can't be read from the package, so it isn't compared. The newest update is update {newest}, "
+             f"released {when}: if that's newer than {merged}, there's a newer one.\n" + src)
     if mine >= latest.version:
         return CURRENT, f"Up to date (update {newest}, {when})", \
             f"You have the newest update: update {newest}" + (f" ({mine_display})" if mine_display else "") + \

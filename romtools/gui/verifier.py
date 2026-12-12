@@ -1114,16 +1114,19 @@ class VerifierWindow(QMainWindow):
         from .. import updates as up
         self.act_updates.setEnabled(True)
         have: dict[str, tuple[int, str]] = {}      # base id -> (newest update you have, as the game shows it)
+        merged: dict[str, str] = {}                 # base id -> version a game with an update merged in shows
         for r in rows:
             p = r.chd_info["package"]
             for c in p.get("contents", []):
                 if c["kind"] == "Update" and c["version"] >= have.get(p["base_id"], (0, ""))[0]:
                     have[p["base_id"]] = (c["version"], c.get("display_version", ""))
+                if c["kind"] == "Game" and up.merged_version(c.get("display_version", "")):
+                    merged[p["base_id"]] = up.merged_version(c.get("display_version", ""))
         newer: set[str] = set()
         for r in rows:
             p = r.chd_info["package"]
             mine, disp = have.get(p["base_id"], (0, ""))
-            state, text, tip = up.describe(up.switch_latest(p["base_id"], db), mine, disp)
+            state, text, tip = up.describe(up.switch_latest(p["base_id"], db), mine, disp, merged.get(p["base_id"], ""))
             r.chd_info["update"] = {"state": state, "text": text, "tip": tip}
             r.note = r.note.split("  ⟶ ")[0]
             if state == up.NEWER:
@@ -1131,6 +1134,7 @@ class VerifierWindow(QMainWindow):
         self.model.dataChanged.emit(self.model.index(0, 0),
                                     self.model.index(len(self.model.rows) - 1, len(COLS) - 1))
         games = len({r.chd_info["package"]["base_id"] for r in rows})
+        n_merged = len({b for b in merged if b not in have and b not in newer})
         self.update_chip.setText(f"Newer update: {len(newer)}")
         self.update_chip.setVisible(bool(newer))
         if not newer:
@@ -1140,7 +1144,9 @@ class VerifierWindow(QMainWindow):
                       (f"{len(newer)} {'has' if len(newer) == 1 else 'have'} a newer update." if newer else
                        "all are up to date."),
                       getattr(self, "_upd_started", time.monotonic()), banner=self.banner,
-                      details="See the Update column." if newer else "",
+                      details=("See the Update column." if newer else "") +
+                      (f" {n_merged} with an update merged in can't be compared exactly (see the Update column)."
+                       if n_merged else ""),
                       action=("Show Them", lambda: self.update_chip.setChecked(True)) if newer else None,
                       state="warn" if newer else "ok")
 
