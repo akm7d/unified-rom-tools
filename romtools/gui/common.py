@@ -431,6 +431,8 @@ def _offer(win, module: str, rel) -> bool:
         from ..compat import launch_app, start_app
         if not win.close():                         # something is running and shouldn't be stopped
             return
+        if getattr(win, "_instance", None):         # the new version must open its own window, not find this one
+            win._instance.close()
         try:
             if folder is not None:
                 try:
@@ -481,6 +483,9 @@ APPS = (("verifier", "ROM Verifier", "rom-verifier"), ("renamer", "ROM Renamer",
 
 def _launch(win, module: str, name: str) -> None:
     from ..compat import launch_app
+    from .instance import activate
+    if activate(module):                # open already: brought to the front, nothing new is started
+        return
     try:
         launch_app(module)
     except OSError as exc:

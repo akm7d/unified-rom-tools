@@ -1985,7 +1985,13 @@ class ConverterWindow(QMainWindow):
 def main():
     app = make_app("ROM Workshop", "rom-workshop")
     app.setApplicationVersion(__version__)
+    from . import instance
+    one = instance.claim("converter")
+    if one is None:                     # already open: its window was brought to the front
+        return
+    app.aboutToQuit.connect(one.close)
     w = ConverterWindow()
+    one.serve(w)
     w.show()
     startup_update_check(w, "converter")
     sys.exit(app.exec())

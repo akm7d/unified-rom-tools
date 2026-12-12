@@ -9,6 +9,9 @@ patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after 
   `rom-optimizer` stay in the folder (for your shortcuts, and so 1.19.0's updater can start this version), and
   `rom-optimizer` / `rom-converter` stay in ~/.local/bin. On Linux, `install.sh` replaces the old menu entry.
   Settings are unchanged.
+- **One window per app.** Opening an app that's already open (from the app switcher at the top, the menu or a
+  shortcut) brings its window to the front instead of opening a second one. Separate portable copies (with their own
+  settings) stay separate.
 
 ## 1.19.0
 - **Check Game Updates works offline**: it only uses the update list on this computer and never downloads during a check.

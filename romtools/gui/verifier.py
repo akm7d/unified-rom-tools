@@ -1440,7 +1440,13 @@ class VerifierWindow(QMainWindow):
 def main():
     app = make_app("ROM Verifier", "rom-verifier")
     app.setApplicationVersion(__version__)
+    from . import instance
+    one = instance.claim("verifier")
+    if one is None:                     # already open: its window was brought to the front
+        return
+    app.aboutToQuit.connect(one.close)
     w = VerifierWindow()
+    one.serve(w)
     w.show()
     startup_update_check(w, "verifier")
     QTimer.singleShot(4000, w.refresh_game_list)       # the Switch update list, if Settings → Game Updates says so

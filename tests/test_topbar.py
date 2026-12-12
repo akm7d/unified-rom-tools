@@ -527,3 +527,28 @@ def test_every_launcher_name_starts_the_right_app(monkeypatch):
                      ("rom-converter", "converter")):
         monkeypatch.setattr(sys, "executable", f"/x/{exe}")
         assert pick_app([exe]) == app, exe
+
+
+def test_one_window_per_app(windows):
+    from PySide6.QtWidgets import QApplication
+    from romtools.gui import instance
+    assert not instance.activate("renamer")                     # nothing listening yet
+    one = instance.claim("renamer")
+    assert one is not None and one.listener is not None
+    w = windows["renamer"]
+    w.hide()
+    one.serve(w)
+    assert not instance.activate("renamer")                     # its window is closed: start a new one
+    w.show()
+    shown = []
+    one._bridge.show.connect(lambda: shown.append(1))
+    assert instance.activate("renamer")
+    QApplication.processEvents()
+    assert shown == [1] and w.isVisible()
+    assert instance.claim("renamer") is None                    # a second start hands over and quits
+    QApplication.processEvents()
+    one.close()
+    assert not instance.activate("renamer")
+    again = instance.claim("renamer")                           # after it quits (even after a crash): free again
+    assert again is not None and again.listener is not None
+    again.close()

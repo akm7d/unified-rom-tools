@@ -779,7 +779,13 @@ class RenamerWindow(QMainWindow):
 def main():
     app = make_app("ROM Renamer", "rom-renamer")
     app.setApplicationVersion(__version__)
+    from . import instance
+    one = instance.claim("renamer")
+    if one is None:                     # already open: its window was brought to the front
+        return
+    app.aboutToQuit.connect(one.close)
     w = RenamerWindow()
+    one.serve(w)
     w.show()
     startup_update_check(w, "renamer")
     sys.exit(app.exec())

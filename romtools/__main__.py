@@ -58,7 +58,7 @@ def selftest(report: str | None) -> int:
         from romtools import (cache, chd, chdfix, chdman_tool, compat, config, converter, dat, datmanager,  # noqa
                               advisor, discdetect, hashing, library, patching, renamer, scanner, systems, tags,
                               tasks, updater)
-        from romtools.gui import common, converter as c2, datdialog, renamer as r2, verifier  # noqa
+        from romtools.gui import common, converter as c2, datdialog, instance, renamer as r2, verifier  # noqa
         return f"romtools {romtools.__version__}, Python {sys.version.split()[0]}, {sys.platform}"
 
     def other_apps():
