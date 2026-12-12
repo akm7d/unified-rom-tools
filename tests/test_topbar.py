@@ -158,3 +158,27 @@ def test_settings_changed_in_another_app_reach_this_one(windows, tmp_path, monke
     called.clear()
     QApplication.sendEvent(windows["renamer"], QEvent(QEvent.Type.WindowActivate))
     assert called == []                                      # nothing new: nothing to take over
+
+
+def test_optimizer_has_no_chdman_tab_and_settings_has_a_chdman_page(windows, monkeypatch):
+    from romtools.gui.settings import CHDMAN, SettingsDialog
+    tabs = windows["converter"].tabs
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ["Convert && Extract", "ROM Storage Advisor",
+                                                              "Patches && Translations"]
+    get_config()["check_updates_at_launch"] = False          # no network in tests
+    d = SettingsDialog(windows["verifier"], CHDMAN)
+    page = d._chdman
+    assert page is not None and page.choice.count() >= 2      # the bundled / system one, and "Choose another…"
+    assert page.using.text()                                   # the chdman in use is shown
+
+    class Running:
+        def isRunning(self):
+            return True
+    page.worker = Running()                                    # a build is going on: Settings stays open
+    monkeypatch.setattr("PySide6.QtWidgets.QMessageBox.information", lambda *a, **k: None)
+    d.show()
+    d.reject()
+    assert d.isVisible() and d.nav.currentRow() == CHDMAN      # still open, showing the build
+    page.worker = None
+    d.reject()
+    assert not d.isVisible()

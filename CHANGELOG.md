@@ -17,6 +17,9 @@ A simpler, shared layout for all three apps:
 - The library folder is shown on the left of ROM Verifier and Renamer and changed in Settings; a folder that can't be
   found (a network share that isn't connected) is marked.
 - ROM Optimizer's options panel only keeps what you choose per task (output, safety, jobs at once, PS4 updates).
+- ROM Optimizer's *chdman (advanced)* tab is gone. Which chdman is used, its version and updating it (building it from
+  MAME's source, or MAME's official chdman.exe on Windows) are in **Settings → chdman**. *Run a chdman command* is
+  gone: Convert & Extract covers what it was used for.
 - A change in Settings reaches the other two apps when you switch to them, even when they're already open.
 - Settings keeps a key file or library on a network share that isn't mounted right now, instead of emptying it.
 - The Wii U DAT is no longer offered for download: Redump doesn't publish it, so the download always failed. If you have

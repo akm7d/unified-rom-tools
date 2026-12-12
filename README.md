@@ -181,9 +181,10 @@ for them are removed again by Undo.
 
 ## ROM Optimizer (formerly ROM Converter)
 
-Converts, compresses, trims, patches and fixes ROMs and disc images. Four tabs, in the order you'd use them:
+Converts, compresses, trims, patches and fixes ROMs and disc images. Three tabs, in the order you'd use them:
 **Convert & Extract** (pick a task, add files, run the queue), **ROM Storage Advisor** (find what can be stored
-smaller or load faster, and convert it right there), **Patches & Translations**, and **chdman (advanced)** (run any chdman command; choose and update chdman).
+smaller or load faster, and convert it right there) and **Patches & Translations**. Which chdman is used, and updating
+it, is in *Settings → chdman*.
 
 - **Convert & Extract** tab — pick a task, add files/folders (or drag & drop), *Start queue*:
   - *Create CHD (auto)*: `.cue/.gdi/.toc/.nrg` → `createcd`. For `.iso` it **detects CD vs DVD** and shows why
@@ -240,17 +241,16 @@ smaller or load faster, and convert it right there), **Patches & Translations**,
   suggestion to tick all its files). **Run ticked now** converts them right there: a *Status* column shows each
   file's progress and result, and *Move the originals to the trash once the new file is verified* (on the tab)
   frees the space. *Add ticked to Convert & Extract* only queues them, to check the options first.
-- **chdman (advanced) → Run a chdman command** — every chdman command with a form generated from `chdman help` (so new options
-  appear automatically after an update), live command-line preview, *Run now* or *Add to task queue*.
-- **chdman (advanced) → chdman version & updates** — shows the selected chdman, the latest official MAME release and your
+- **Settings → chdman** — which chdman all three apps use, its version, the latest official MAME release and your
   pacman package. Update via *pacman* (opens a terminal: `sudo pacman -Syu mame-tools`) or *Build latest
   from official source* (MAME's GitHub tag, tools only, built in RAM when possible, installed to
-  `~/.local/share/romtools/chdman/<tag>/`). Choose which chdman all three apps use.
+  `~/.local/share/romtools/chdman/<tag>/`). On Windows, *Download latest official chdman.exe* (checked against MAME's
+  published SHA-256).
 
 ## Updates
 
-Every app has an **Updates** button: *Check for updates now*, and *Check for updates when an app starts* (on by
-default; at most twice a day; it reads one small file from GitHub's public API). A packaged build downloads the new
+Every app's **☰** menu has *Check for updates now*; *Settings → Appearance and updates* has *Check for a new version when
+an app starts* (on by default; at most twice a day; it reads one small file from GitHub's public API). A packaged build downloads the new
 release, checks it against the release's `SHA256SUMS`, and unpacks it **next to** the current folder; a portable
 build's `data/` (settings, DATs, tags, rename history) is copied over and the Linux menu entries are pointed at it.
 The old folder is left as it was, so you can go back. Releases are **signed**: the update is only installed if the signature on its checksums matches the project's key built into the apps. A copy cloned with git is updated with `git pull --ff-only`.

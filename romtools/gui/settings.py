@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from ..config import get_config
 
-LIBRARY, DATS, KEYS, PERFORMANCE, CONVERSION, APPEARANCE = range(6)
+LIBRARY, DATS, KEYS, PERFORMANCE, CONVERSION, CHDMAN, APPEARANCE = range(7)
 PAGES = ((LIBRARY, "Library", "folder"), (DATS, "DATs", "view-list-details"),
          (KEYS, "Switch keys", "dialog-password"), (PERFORMANCE, "Performance", "speedometer"),
-         (CONVERSION, "Conversion", "media-optical"), (APPEARANCE, "Appearance and updates", "preferences-desktop-theme"))
+         (CONVERSION, "Conversion", "media-optical"), (CHDMAN, "chdman", "system-software-update"),
+         (APPEARANCE, "Appearance and updates", "preferences-desktop-theme"))
 
 
 def _path_row(edit: QLineEdit, parent, title: str, folder: bool, filter_: str = "") -> QWidget:
@@ -79,7 +80,7 @@ class SettingsDialog(QDialog):
         self.stack = QStackedWidget()
         builders = {LIBRARY: self._library_page, DATS: self._dats_page, KEYS: self._keys_page,
                     PERFORMANCE: self._performance_page, CONVERSION: self._conversion_page,
-                    APPEARANCE: self._appearance_page}
+                    CHDMAN: self._chdman_page, APPEARANCE: self._appearance_page}
         for key, label, icon in PAGES:
             self.nav.addItem(QListWidgetItem(QIcon.fromTheme(icon), label))
             self.stack.addWidget(builders[key]())
@@ -207,16 +208,14 @@ class SettingsDialog(QDialog):
         self.procs = QSpinBox(minimum=0, maximum=os.cpu_count() or 64, value=int(saved.get("procs", 0) or 0))
         self.procs.setSpecialValueText("all cores")
         form.addRow("CPU threads per job:", self.procs)
-        from ..chdman_tool import chdman_bin, version
-        try:
-            exe = chdman_bin()
-            v = version(exe) if exe else None
-            which = f"chdman {v.number} ({exe})" if v else "not found"
-        except Exception:  # noqa: BLE001 - only informative
-            which = "unknown"
-        form.addRow("chdman in use:", _note(f"{which}<br>Choose another one or update it in ROM Optimizer → "
-                                            f"chdman (advanced)."))
+        form.addRow("", _note("Which chdman is used, and updating it: the chdman page."))
         return w
+
+    def _chdman_page(self) -> QWidget:
+        self.chdman_box = QWidget()
+        QVBoxLayout(self.chdman_box).setContentsMargins(0, 0, 0, 0)
+        self._chdman = None                     # made when first shown (it reads chdman's version)
+        return self.chdman_box
 
     def _appearance_page(self) -> QWidget:
         from .common import THEMES, current_theme
@@ -235,6 +234,10 @@ class SettingsDialog(QDialog):
     def _show(self, row: int):
         if row == DATS:
             self._make_dats()
+        if row == CHDMAN and self._chdman is None:
+            from .chdman_page import ChdmanPage
+            self._chdman = ChdmanPage(self.chdman_box)
+            self.chdman_box.layout().addWidget(self._chdman)
         self.stack.setCurrentIndex(row)
 
     def _make_dats(self):
@@ -267,9 +270,15 @@ class SettingsDialog(QDialog):
         QMessageBox.information(self, "Remembered scans", "Forgotten.")
 
     def _dats_busy(self) -> bool:
+        """Something is still downloading or building here: Settings stays open until it's done."""
         if self._dats is not None and self._dats.worker and self._dats.worker.isRunning():
             QMessageBox.information(self, "DATs", "DATs are still downloading. Close Settings when they're done.")
             self.nav.setCurrentRow(DATS)
+            return True
+        if getattr(self, "_chdman", None) is not None and self._chdman.busy():
+            QMessageBox.information(self, "chdman", "chdman is still being built or downloaded. Close Settings when "
+                                                    "it's done, or cancel it.")
+            self.nav.setCurrentRow(CHDMAN)
             return True
         return False
 
