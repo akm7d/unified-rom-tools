@@ -12,6 +12,10 @@ patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after 
   skipped every cue set. The cue gets the DAT name; misnamed tracks are renamed too and the cue's FILE lines rewritten
   to match (its encoding and line ends kept); playlists (.m3u) that list the cue are updated. All of it can be undone.
 - ROM Renamer: *Undo Renames…* is now **Rename History…** (the list of every rename batch, each of which can be undone).
+- **Fix (Windows): switching to another app with the buttons at the top could fail** with "couldn't be started:
+  WinError 2" on some drives (cloud drives, RAM disks, mapped or substituted drives): the program's folder is no
+  longer worked out by following links. If an app really is missing, the message says which file and suggests
+  checking the antivirus's quarantine. The self-test checks that each app can find the other two.
 - *Look for a newer list*: in the background when ROM Verifier starts, once a day (the default) or once a week, every
   start, or never (only with Update Now).
 

@@ -61,6 +61,16 @@ def selftest(report: str | None) -> int:
         from romtools.gui import common, converter as c2, datdialog, renamer as r2, verifier  # noqa
         return f"romtools {romtools.__version__}, Python {sys.version.split()[0]}, {sys.platform}"
 
+    def other_apps():
+        from romtools import compat
+        if not compat.FROZEN:
+            return "from source: started with python -m"
+        missing = [cmd[0] for cmd in map(compat.app_command, ("verifier", "renamer", "converter"))
+                   if not Path(cmd[0]).is_file()]
+        if missing:
+            raise RuntimeError(f"not found: {', '.join(missing)}")
+        return f"all three in {compat.app_dir()}"
+
     def chdman():
         from romtools import chdman_tool
         exe = chdman_tool.chdman_bin()
@@ -245,7 +255,7 @@ def selftest(report: str | None) -> int:
         for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA"):
             os.environ[var] = home
         os.environ["ROMTOOLS_HOME"] = str(Path(home) / "portable")   # never touch the build's own data folder
-        for label, fn in (("imports", imports), ("paths", paths), ("chdman", chdman), ("7-Zip", sevenzip),
+        for label, fn in (("imports", imports), ("paths", paths), ("other apps", other_apps), ("chdman", chdman), ("7-Zip", sevenzip),
                           ("hashing", hashing), ("DAT parsing", dats), ("GUI", gui), ("theme", theme),
                           ("patching", patching), ("RVZ / NSZ / nstool tools", disc_tools), ("console packages", console_packages),
                           ("starting the apps", starting_apps)):

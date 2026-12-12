@@ -495,3 +495,24 @@ def test_data_page_sizes_and_moving_settings_to_another_computer(windows, tmp_pa
     assert cfg["workers"] == 2 and "not_a_setting" not in cfg.data
     assert d.result() == SettingsDialog.DialogCode.Accepted and not d.isVisible()
     assert cfg["workers"] == 2                                   # closing didn't save the old fields over it
+
+
+def test_switching_apps_finds_the_folder_and_explains_a_missing_app(tmp_path, monkeypatch):
+    import sys
+    from romtools import compat
+    started = []
+    monkeypatch.setattr(compat, "FROZEN", True)
+    monkeypatch.setattr(compat, "start_app", lambda argv, folder: started.append((argv, folder)))
+    real = tmp_path / "real"
+    real.mkdir()
+    for module in ("verifier", "renamer"):
+        compat.app_file(real, module).write_bytes(b"")
+    monkeypatch.setattr(sys, "executable", str(compat.app_file(real, "renamer")))
+    monkeypatch.setattr(sys, "argv", [sys.executable])
+    compat.launch_app("verifier")
+    assert started == [([str(compat.app_file(real, "verifier"))], real)]
+    try:
+        compat.launch_app("converter")                   # not there (deleted, quarantined)
+        raise AssertionError("should have said so")
+    except OSError as exc:
+        assert compat.APP_FILES["converter"][0 if compat.IS_WIN else 1] in str(exc) and "antivirus" in str(exc)

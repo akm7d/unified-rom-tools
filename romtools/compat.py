@@ -31,7 +31,10 @@ FROZEN = bool(getattr(sys, "frozen", False))
 def app_dir() -> Path:
     """Folder of the installed program (Windows build) or of the source checkout."""
     if FROZEN:
-        return Path(sys.executable).resolve().parent
+        # Windows: not resolve(): on cloud drives (Google Drive), RAM disks, subst / mapped drives it can give a path
+        # that files open from but programs can't be started from (WinError 2 when switching apps)
+        exe = os.path.abspath(sys.executable) if IS_WIN else Path(sys.executable).resolve()
+        return Path(exe).parent
     return Path(__file__).resolve().parents[1]
 
 
@@ -184,7 +187,16 @@ def start_app(argv: list[str], folder: Path) -> None:
 
 def launch_app(module: str) -> None:
     """Start another of the three apps (verifier / renamer / converter). Raises OSError if it can't be started."""
-    start_app(app_command(module), app_dir())
+    argv = app_command(module)
+    if FROZEN and not Path(argv[0]).is_file():
+        # the folder as Windows was asked for it (before any links were followed), then the one it resolves to
+        for folder in dict.fromkeys((Path(os.path.abspath(sys.argv[0])).parent, Path(sys.executable).resolve().parent)):
+            if app_file(folder, module).is_file():
+                start_app([str(app_file(folder, module))], folder)
+                return
+        raise OSError(f"{argv[0]} isn't there. If you didn't move or delete it, your antivirus may have "
+                      f"quarantined it (Windows Security → Protection history): restore it, or unpack the download again.")
+    start_app(argv, Path(argv[0]).parent)
 
 
 def lies_inside(path: Path, folder: Path) -> bool:
