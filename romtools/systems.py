@@ -28,12 +28,13 @@ class System:
         if self.source == "package":
             return ""                 # no DAT: identified from the packages' own data
         if self.source == "redump":
-            return REDUMP.format(self.ref)
+            return REDUMP.format(self.ref) if self.ref else ""     # no ref: Redump has no public DAT for it
         return LIBRETRO_NOINTRO + quote(self.ref + ".dat")
 
     @property
     def label(self) -> str:
-        tag = {"redump": "Redump", "package": "package data, no DAT"}.get(self.source, "No-Intro")
+        tag = {"redump": "Redump" if self.ref else "Redump, add the DAT yourself",
+               "package": "package data, no DAT"}.get(self.source, "No-Intro")
         return f"{self.name}  [{tag}]"
 
 
@@ -91,7 +92,7 @@ CATALOG: list[System] = [
     _rd("pcecd", "NEC - PC Engine CD & TurboGrafx CD", "pce", "turbografx-cd", "pcenginecd", "tg16cd"),
     _rd("ngc", "Nintendo - GameCube", "gc", "gamecube", "gc"),
     _rd("wii", "Nintendo - Wii", "wii"),
-    _rd("wiiu", "Nintendo - Wii U", "wiiu"),
+    _rd("wiiu", "Nintendo - Wii U", ""),         # Redump catalogues Wii U discs but doesn't publish the DAT
     _rd("xbox", "Microsoft - Xbox", "xbox"),
     _rd("xbox360", "Microsoft - Xbox 360", "xbox360"),
     _rd("3do", "Panasonic - 3DO", "3do"),
@@ -202,6 +203,7 @@ UNVERIFIABLE_HINT = {
     "ps4": "PS4 PKGs have no public DAT: they're identified from their own data (title, ID, type, version, region).",
     "ps5": "PS5 dumps have no public DAT.",
     "ps3": "PS3 folder (JB) dumps can't be compared with Redump's ISO hashes; only ISOs can.",
-    "wiiu": "No DAT here. Wii U archives (.wua) and extracted games are identified from their own data; disc images "
-            "(.wud, .iso) can be checked with Redump's DAT (Settings → DATs).",
+    "wiiu": "Wii U archives (.wua) and extracted games are identified from their own data, no DAT needed. Disc "
+            "images (.wud, .iso) need Redump's Wii U DAT, which Redump doesn't offer for download: if you have it, "
+            "add it in Settings → DATs → Add DAT file.",
 }

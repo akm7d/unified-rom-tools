@@ -84,3 +84,20 @@ def test_bad_answers_change_nothing(server):
     server["down"] = True
     assert dm.check_update(GB).state == "error"
     assert path.read_bytes() == old and not list(DAT_DIR.glob("*.new"))
+
+
+def test_wii_u_dat_isnt_offered_for_download():
+    """Redump catalogues Wii U discs but doesn't publish the DAT: asking for it only returns an error page."""
+    from romtools.systems import BY_ID, UNVERIFIABLE_HINT
+    wiiu = BY_ID["wiiu"]
+    assert wiiu.url == "" and "add the DAT yourself" in wiiu.label and "Add DAT file" in UNVERIFIABLE_HINT["wiiu"]
+    assert BY_ID["wii"].url.endswith("/datfile/wii/")          # the others still download
+
+
+def test_an_error_page_instead_of_a_dat_is_explained():
+    from romtools import datmanager as dm
+    page = (b"<html><head><title>redump.org &bull; Error</title></head><body><div>System &quot;wiiu&quot; "
+            b"doesn&#039;t exist.</div></body></html>")
+    assert dm._why_not_a_dat(page) == 'the server has no DAT for it (it says: System "wiiu" doesn\'t exist.)'
+    assert "log in" in dm._why_not_a_dat(b"<html><title>Log in</title></html>")
+    assert "web page instead of a DAT" in dm._why_not_a_dat(b"<html><title>Busy</title></html>")

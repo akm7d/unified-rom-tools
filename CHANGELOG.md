@@ -19,6 +19,8 @@ A simpler, shared layout for all three apps:
 - ROM Optimizer's options panel only keeps what you choose per task (output, safety, jobs at once, PS4 updates).
 - A change in Settings reaches the other two apps when you switch to them, even when they're already open.
 - Settings keeps a key file or library on a network share that isn't mounted right now, instead of emptying it.
+- The Wii U DAT is no longer offered for download: Redump doesn't publish it, so the download always failed. If you have
+  it, add it with *Add DAT file…*. When a DAT download gets a web page instead, the server's own reason is shown.
 
 ## 1.17.3
 - A new install's library folder is `ROMs` in your home folder (until you pick yours). It used to be the whole home

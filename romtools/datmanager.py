@@ -55,7 +55,7 @@ def _fetch(system: System, dest: Path, timeout: int, tag: dict | None = None) ->
             data = zf.read(names[0])
     head = data[:512].lstrip()
     if not (head.startswith(b"<?xml") or head.startswith(b"<datafile") or head.startswith(b"clrmamepro")):
-        raise RuntimeError("server did not return a DAT file (site down or rate-limited?)")
+        raise RuntimeError(_why_not_a_dat(data))
     dest.write_bytes(data)
     try:
         parse_dat(dest)  # validate before replacing a working DAT
@@ -63,6 +63,20 @@ def _fetch(system: System, dest: Path, timeout: int, tag: dict | None = None) ->
         dest.unlink(missing_ok=True)
         raise
     return dest
+
+
+def _why_not_a_dat(data: bytes) -> str:
+    """The server sent a web page instead of a DAT: say what it says, if it says why."""
+    import html
+    import re
+    text = data[:200_000].decode("utf-8", "replace")
+    m = re.search(r"System &quot;[^&<]{1,40}&quot; doesn(?:'|&#039;|’)t exist\.|System \"[^\"<]{1,40}\" doesn't exist\.",
+                  text)
+    if m:
+        return f"the server has no DAT for it (it says: {html.unescape(m.group(0))})"
+    if re.search(r"(?i)<title>[^<]*(log ?in|sign ?in)", text):
+        return "the server wants you to log in for this DAT"
+    return "the server sent a web page instead of a DAT (site down, or too many downloads at once?)"
 
 
 def import_file(src: Path) -> Path:

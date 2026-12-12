@@ -167,14 +167,20 @@ class DatDialog(QDialog):
 
     # ------------------------------------------------------------------
     def _download(self, folders: list[str]):
-        targets = {}
+        targets, no_public = {}, []
         for f in folders:
             sysdef = system_for(self.cfg, f)
-            if sysdef and sysdef.source != "package":
+            if sysdef and sysdef.url:
                 targets.setdefault(sysdef.id, []).append(f)
+            elif sysdef and sysdef.source == "redump":
+                no_public.append(f"{f} ({sysdef.name})")
+        if no_public and (not targets or len(folders) == 1):
+            QMessageBox.information(self, "Download DATs", "Redump doesn't offer the DAT for " + ", ".join(no_public) +
+                                    " for download. If you have it, add it with Add DAT file….")
         if not targets:
-            QMessageBox.information(self, "Download DATs", "Select folders that have a system with a DAT chosen "
-                                    "(PS4 and Switch need none: they're read from the packages).")
+            if not no_public:
+                QMessageBox.information(self, "Download DATs", "Select folders that have a system with a DAT chosen "
+                                        "(PS4 and Switch need none: they're read from the packages).")
             return
         self._busy(True, len(targets))
 
