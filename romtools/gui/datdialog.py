@@ -22,7 +22,7 @@ COL_FOLDER, COL_SYSTEM, COL_DAT, COL_INFO = range(4)
 class DatDialog(QDialog):
     def __init__(self, root: Path, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Manage DATs")
+        self.setWindowTitle("DATs")
         self.resize(1050, 560)
         self.root = root
         self.cfg = get_config()

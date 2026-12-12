@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import (QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, QTimer, QUrl, Signal)
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSpinBox, QSplitter, QTableView, QTextBrowser, QToolBar, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSplitter, QTableView, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
 from .. import __version__, chd
 from .. import scanner as sc
@@ -18,10 +18,8 @@ from .. import tags as tg
 from ..cache import HashCache
 from ..config import get_config
 from ..datmanager import IndexCache
-from .common import (add_app_buttons, STATUS_COLORS, STATUS_HELP, LibraryPicker, SystemList, TempModeCombo, ThemeButton, UpdateButton, startup_update_check, Worker,
-                     human, make_app,
-                     restore_geometry, save_geometry)
-from .datdialog import DatDialog
+from .common import (STATUS_COLORS, STATUS_HELP, LibraryLine, SystemList, Worker, build_top_bar, human, make_app,
+                     menu_button, restore_geometry, save_geometry, startup_update_check)
 
 COLS = ["Status", "Tag", "System", "File", "DAT game", "Size", "CHD type", "CRC32", "SHA-1", "Notes"]
 C_STATUS, C_TAG, C_SYSTEM, C_FILE, C_GAME, C_SIZE, C_MEDIA, C_CRC, C_SHA1, C_NOTE = range(len(COLS))
@@ -221,88 +219,6 @@ class ScanWorker(Worker):
     result = Signal(object)
 
 
-class SettingsDialog(QDialog):
-    def __init__(self, parent=None, cache: HashCache | None = None):
-        super().__init__(parent)
-        self.setWindowTitle("Verifier settings")
-        cfg = get_config()
-        self.workers = QSpinBox(minimum=1, maximum=32, value=cfg["workers"])
-        self.workers.setToolTip("Files hashed in parallel. 2-6 suits a network share; more helps on SSDs.")
-        self.chd = QSpinBox(minimum=1, maximum=8, value=cfg["chd_workers"])
-        self.chd.setToolTip("CHDs extracted at once. Each needs temp space equal to the disc size.")
-        self.tmp = QLineEdit(cfg["tmp_dir"])
-        browse = QPushButton("Browse…")
-        browse.clicked.connect(lambda: (d := QFileDialog.getExistingDirectory(self, "Temp folder", self.tmp.text()))
-                               and self.tmp.setText(d))
-        tmprow = QHBoxLayout()
-        tmprow.addWidget(self.tmp, 1)
-        tmprow.addWidget(browse)
-        from .. import packages as _pk
-        self.keys = QLineEdit(str(_pk.switch_keys(cfg) or ""))
-        self.keys.setPlaceholderText("your prod.keys (to read Switch NSP / XCI names and versions)")
-        self.keys.setToolTip("Your own console keys. Used to read Switch packages' titles, IDs and versions (and by "
-                             "ROM Optimizer for NSZ). Only read, never copied.")
-        kbrowse = QPushButton("Browse…")
-        kbrowse.clicked.connect(lambda: (f := QFileDialog.getOpenFileName(
-            self, "Switch keys", self.keys.text(), "Keys (prod.keys keys.txt);;All files (*)")[0])
-            and self.keys.setText(f))
-        keyrow = QHBoxLayout()
-        keyrow.addWidget(self.keys, 1)
-        keyrow.addWidget(kbrowse)
-        self.tkeys = QLineEdit(str(_pk.title_keys(cfg) or ""))
-        self.tkeys.setPlaceholderText("your title.keys (optional: for packages without a ticket)")
-        self.tkeys.setToolTip("Title keys (rights ID = key, hactool/nstool format). Only needed for Switch content "
-                              "whose package has no ticket. Shared with ROM Optimizer.")
-        tbrowse = QPushButton("Browse…")
-        tbrowse.clicked.connect(lambda: (f := QFileDialog.getOpenFileName(
-            self, "Title keys", self.tkeys.text(), "Title keys (title.keys);;All files (*)")[0])
-            and self.tkeys.setText(f))
-        tkeyrow = QHBoxLayout()
-        tkeyrow.addWidget(self.tkeys, 1)
-        tkeyrow.addWidget(tbrowse)
-        clear = QPushButton(QIcon.fromTheme("edit-clear-history"), "Forget all remembered scans")
-        clear.setToolTip("Deletes the stored hashes. The next Quick scan will re-hash everything.")
-        clear.clicked.connect(self._forget)
-        self.cache = cache
-        form = QFormLayout(self)
-        form.addRow("Parallel files:", self.workers)
-        form.addRow("Parallel CHD extractions:", self.chd)
-        form.addRow("SSD-mode temp folder:", tmprow)
-        from ..compat import ram_mode_supported
-        form.addRow("", QLabel("<small>" + ("Only used when CHDs are unpacked on the SSD (in RAM they stream through /dev/shm). "
-                                             if ram_mode_supported() else "Used for unpacking CHDs. ") +
-                               "PS2 DVDs need up to ~9 GB each here.</small>"))
-        form.addRow("Switch prod.keys:", keyrow)
-        form.addRow("Switch title.keys:", tkeyrow)
-        form.addRow("Remembered scans:", clear)
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
-        form.addRow(bb)
-
-    def _forget(self):
-        if self.cache and QMessageBox.question(
-                self, "Forget remembered scans",
-                "Delete all remembered hashes? The next Quick scan will have to re-hash every ROM "
-                "(hours for a large CHD library).") == QMessageBox.StandardButton.Yes:
-            self.cache.clear()
-            QMessageBox.information(self, "Remembered scans", "Forgotten.")
-
-    def accept(self):
-        cfg = get_config()
-        cfg["workers"], cfg["chd_workers"] = self.workers.value(), self.chd.value()
-        from ..compat import default_tmp_dir
-        cfg["tmp_dir"] = self.tmp.text().strip() or default_tmp_dir()
-        k, t = self.keys.text().strip(), self.tkeys.text().strip()
-        for path, what in ((k, "prod.keys"), (t, "title.keys")):
-            if path and not Path(path).is_file():
-                QMessageBox.warning(self, "Switch keys", f"{what}: {path} doesn't exist.")
-                return
-        cfg["switch_keys"], cfg["title_keys"] = k, t
-        cfg.save()
-        super().accept()
-
-
 class VerifierWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -320,54 +236,40 @@ class VerifierWindow(QMainWindow):
         chd.cleanup_stale(chd.RAM_DIR)
         self.run_mode = ""
 
-        # ---- toolbar
-        tb = QToolBar("Main")
-        tb.setMovable(False)
-        tb.setObjectName("main-toolbar")
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.addToolBar(tb)
+        # ---- top bar (the same layout in all three apps, see common.build_top_bar)
         self.act_scan = QAction(QIcon.fromTheme("media-playback-start"), "Quick scan", self)
         self.act_scan.setShortcut(QKeySequence("F5"))
-        self.act_scan.setToolTip("Quick scan (F5): reuses results remembered from earlier scans and only hashes "
-                                 "ROMs that are new or changed since (size/date differ).")
+        self.act_scan.setToolTip("Quick scan (F5): reuses results remembered from earlier scans and only checks "
+                                 "ROMs that are new or changed since.")
         self.act_scan.triggered.connect(lambda: self.start_scan(mode=sc.QUICK))
         self.act_full = QAction(QIcon.fromTheme("view-refresh"), "Full scan", self)
         self.act_full.setShortcut(QKeySequence("Shift+F5"))
-        self.act_full.setToolTip("Full scan (Shift+F5): re-hashes every ROM from scratch, ignoring remembered "
-                                 "results, and remembers the fresh results.")
+        self.act_full.setToolTip("Full scan (Shift+F5): checks every ROM again from scratch, ignoring remembered "
+                                 "results.")
         self.act_full.triggered.connect(lambda: self.start_scan(mode=sc.FULL))
+        self.scan_btn = QToolButton()
+        self.scan_btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.scan_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.scan_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        sm = QMenu(self.scan_btn)
+        sm.setToolTipsVisible(True)
+        sm.addAction(self.act_scan)
+        sm.addAction(self.act_full)
+        self.scan_btn.setMenu(sm)
+        self.scan_btn.setDefaultAction(self.act_scan)
+        self.addActions([self.act_scan, self.act_full])
         self.act_stop = QAction(QIcon.fromTheme("media-playback-stop"), "Stop", self)
         self.act_stop.setEnabled(False)
         self.act_stop.triggered.connect(self.stop_scan)
-        act_dats = QAction(QIcon.fromTheme("view-list-details"), "Manage DATs…", self)
-        act_dats.triggered.connect(self.manage_dats)
-        act_export = QAction(QIcon.fromTheme("document-export"), "Export report…", self)
-        act_export.triggered.connect(self.export)
-        act_settings = QAction(QIcon.fromTheme("configure"), "Settings…", self)
-        act_settings.triggered.connect(lambda: (SettingsDialog(self, self.cache).exec(), self.mode.sync()))
-        for a in (self.act_scan, self.act_full):
-            tb.addAction(a)
-        self.check_btn = QToolButton()
-        self.check_btn.setText("Check file/folder")
-        self.check_btn.setIcon(QIcon.fromTheme("document-open"))
-        self.check_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.check_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.check_btn.setToolTip("Verify any ROM, archive or folder right away - no library or system needed.\n"
-                                  "You can also drag files or folders onto this window.")
-        cm = QMenu(self.check_btn)
-        a = cm.addAction(QIcon.fromTheme("document-open"), "ROM / archive file(s)…", self.check_files)
-        a.setShortcut(QKeySequence("Ctrl+O"))
-        a = cm.addAction(QIcon.fromTheme("folder-open"), "Folder…", self.check_folder)
-        a.setShortcut(QKeySequence("Ctrl+Shift+O"))
-        self.addActions(cm.actions())          # shortcuts work without opening the menu
-        self.check_btn.setMenu(cm)
-        tb.addWidget(self.check_btn)
-        tb.addAction(self.act_stop)
-        tb.addSeparator()
-        self.mode = TempModeCombo(lambda: bool(self.worker and self.worker.isRunning()),
-                                  lambda m: self.statusBar().showMessage(m, 8000))
-        tb.addWidget(self.mode)
-        tb.addSeparator()
+        a_files = QAction(QIcon.fromTheme("document-open"), "ROM / archive file(s)…", self)
+        a_files.setShortcut(QKeySequence("Ctrl+O"))
+        a_files.triggered.connect(self.check_files)
+        a_folder = QAction(QIcon.fromTheme("folder-open"), "Folder…", self)
+        a_folder.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        a_folder.triggered.connect(self.check_folder)
+        self.check_btn = menu_button(self, "Check file/folder", "document-open",
+                                     "Verify any ROM, archive or folder right away - no library or system needed.\n"
+                                     "You can also drag files or folders onto this window.", [a_files, a_folder])
         self.act_fix = QAction(QIcon.fromTheme("tools-wizard", QIcon.fromTheme("run-build")), "Fix CHD types…", self)
         self.act_fix.setToolTip("Convert CHDs stored as the wrong media type (CD ↔ DVD). Fixes the selected rows, "
                                 "or every fixable one if none are selected. Originals go to the trash.")
@@ -378,34 +280,27 @@ class VerifierWindow(QMainWindow):
                                     "database, downloaded once a day).\nPS4: right-click a package → Look up "
                                     "updates online.")
         self.act_updates.triggered.connect(self.check_updates)
-        self.coll_btn = QToolButton()
-        self.coll_btn.setText("Collection")
-        self.coll_btn.setIcon(QIcon.fromTheme("view-list-tree", QIcon.fromTheme("folder")))
-        self.coll_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.coll_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.coll_btn.setToolTip("Checks over the whole collection: damaged packages, duplicates, missing discs, BIOS files")
-        om = QMenu(self.coll_btn)
-        om.setToolTipsVisible(True)
+        tools = []
         for text, tip, func in (
                 ("Check package integrity…", "Reads whole PS4 / Switch / Wii U packages and compares them with the hashes and "
                  "signatures inside them, without extracting. The selected ones, or all that weren't checked yet.",
                  lambda: self.check_integrity()),
-                ("Duplicates…", "Games stored more than once, in the list below", self.show_duplicates),
-                ("Missing discs…", "Multi-disc games with discs missing, in the list below", self.show_missing_discs),
-                ("BIOS files…", "Compares your BIOS files with known good hashes", self.show_bios)):
-            a = om.addAction(text, func)
+                ("Find duplicates…", "Games stored more than once, in the list below", self.show_duplicates),
+                ("Find missing discs…", "Multi-disc games with discs missing, in the list below", self.show_missing_discs),
+                ("Check BIOS files…", "Compares your BIOS files with known good hashes", self.show_bios)):
+            a = QAction(text, self)
             a.setToolTip(tip)
-        self.coll_btn.setMenu(om)
-        tb.addAction(self.act_fix)
-        tb.addWidget(self.coll_btn)
-        for a in (self.act_updates, act_dats, act_export, act_settings):
-            tb.addAction(a)
-        add_app_buttons(tb, self, "verifier")
-        tb.addWidget(ThemeButton(self))
-        tb.addWidget(UpdateButton(self, "verifier"))
+            a.triggered.connect(func)
+            tools.append(a)
+        act_export = QAction(QIcon.fromTheme("document-export"), "Export report…", self)
+        act_export.triggered.connect(self.export)
+        self.tools_btn = menu_button(self, "Tools", "applications-utilities",
+                                     "Checks over the whole collection, fixing CHD types, game updates, reports",
+                                     tools + [None, self.act_fix, self.act_updates, None, act_export])
+        build_top_bar(self, "verifier", [self.scan_btn, self.check_btn, self.act_stop, self.tools_btn])
 
         # ---- left: library + systems
-        self.picker = LibraryPicker()
+        self.picker = LibraryLine(self)
         self.picker.changed.connect(self._library_changed)
         self.systems = SystemList()
         all_btn, none_btn = QPushButton("All"), QPushButton("None")
@@ -530,7 +425,12 @@ class VerifierWindow(QMainWindow):
         self.systems.load(Path(path).expanduser())
 
     def manage_dats(self):
-        DatDialog(self.picker.path(), self).exec()
+        from .settings import DATS, open_settings
+        open_settings(self, DATS)
+
+    def settings_changed(self):
+        """Settings were closed: take over the library folder and DATs."""
+        self.picker.sync()
         self.systems.load(self.picker.path())
 
     def open_renamer(self):
@@ -694,7 +594,7 @@ class VerifierWindow(QMainWindow):
             self.systems.load(self.picker.path())
             if errs:
                 QMessageBox.warning(self, "Some DAT downloads failed", "\n".join(errs) +
-                                    "\n\nThose systems are scanned without a DAT (Manage DATs to retry).")
+                                    "\n\nThose systems are scanned without a DAT (Settings → DATs to retry).")
             # remember the declined ones too, so the restarted scan doesn't ask again for a failed download
             cfg["window_state"]["dat_prompt_declined"] = sorted(declined | {f for f in results if results[f][1]})
             self.start_scan(None, mode)
@@ -757,7 +657,7 @@ class VerifierWindow(QMainWindow):
             from ..datmanager import oldest_check_days
             days = oldest_check_days()
             if days is not None and days >= 30:
-                msg += f" · your DATs were last checked {days} days ago (Manage DATs → Check for updates)"
+                msg += f" · your DATs were last checked {days} days ago (Settings → DATs → Check for updates)"
         else:
             kind = "Full scan" if self.scan_mode == sc.FULL else "Quick scan"
             if getattr(self, "targets", None):

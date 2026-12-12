@@ -554,7 +554,7 @@ def plan_switch_fs(files: list[Path], opts: Options) -> list[Job]:
     return jobs
 
 
-NEEDS_PROD_KEYS = "needs your Switch prod.keys - set it under Options → Switch keys"
+NEEDS_PROD_KEYS = "needs your Switch prod.keys - set it in Settings → Switch keys"
 NEEDS_TITLE_KEY = "needs a title key: the package has no ticket and it isn't in your title.keys"
 
 

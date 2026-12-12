@@ -538,7 +538,7 @@ class Scanner:
             self._right_kind(item)      # no extension or a generic one: what is it really?
         if item.kind == "package":
             if item.system in self.packages_off:
-                return Result(item, NODAT, note="Reading package data is turned off for this folder (Manage DATs)")
+                return Result(item, NODAT, note="Reading package data is turned off for this folder (Settings → DATs)")
             return self.check_package(item)
         if index is None:
             return None if item.maybe else self._no_dat(item, progress)

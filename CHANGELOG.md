@@ -3,6 +3,21 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.18.0
+A simpler, shared layout for all three apps:
+- **The same top bar everywhere**: the three apps on the left (ROM Verifier, ROM Renamer, ROM Optimizer; the one you're in
+  is highlighted, click another to open it), each app's own few actions in the middle, **Settings** and **☰** (updates,
+  about, credits) on the right. ROM Verifier's bar went from 17 items to 4 and fits a laptop screen again: *Quick scan*
+  (Full scan in its dropdown), *Check file/folder*, *Stop* and **Tools** (package integrity, duplicates, missing discs,
+  BIOS files, Fix CHD types, game updates, export report). ROM Renamer: *Preview*, *Check file/folder*, *Stop*,
+  *Apply*, *Undo*.
+- **One Settings window for all three apps** (`Ctrl+,`): Library, DATs (the former Manage DATs), Switch keys (set once
+  instead of in two places), Performance (including unpacking CHDs in RAM or on the SSD, formerly a box in the top
+  bar), Conversion (ROM Optimizer's compression, hunk size, .iso detection, CPU threads) and Appearance and updates.
+- The library folder is shown on the left of ROM Verifier and Renamer and changed in Settings; a folder that can't be
+  found (a network share that isn't connected) is marked.
+- ROM Optimizer's options panel only keeps what you choose per task (output, safety, jobs at once, PS4 updates).
+
 ## 1.17.3
 - A new install's library folder is `ROMs` in your home folder (until you pick yours). It used to be the whole home
   folder, which ROM Verifier searched at every start to show remembered results - that could take minutes.

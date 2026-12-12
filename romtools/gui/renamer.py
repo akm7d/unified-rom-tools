@@ -8,8 +8,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QGroupBox,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar,
-                               QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QToolBar, QToolButton,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar,
+                               QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget, QListWidget, QListWidgetItem, QSizePolicy)
 
 from .. import __version__
@@ -18,8 +18,7 @@ from .. import scanner as sc
 from ..cache import HashCache
 from ..config import get_config
 from ..datmanager import IndexCache
-from .common import add_app_buttons, LibraryPicker, SystemList, TempModeCombo, ThemeButton, UpdateButton, startup_update_check, Worker, is_dark, make_app, restore_geometry, save_geometry
-from .datdialog import DatDialog
+from .common import LibraryLine, SystemList, build_top_bar, menu_button, startup_update_check, Worker, is_dark, make_app, restore_geometry, save_geometry
 
 C_ON, C_SYS, C_ACT, C_OLD, C_NEW, C_WHY, C_PROBLEM = range(7)
 SAME_NAME = "(same name)"
@@ -131,53 +130,36 @@ class RenamerWindow(QMainWindow):
         self.preview_of = ""            # what was picked with Check file/folder ("" = the library)
         self._filling = False
 
-        tb = QToolBar("Main")
-        tb.setObjectName("main-toolbar")
-        tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.addToolBar(tb)
-        self.act_preview = QAction(QIcon.fromTheme("document-preview"), "Build preview", self)
+        self.act_preview = QAction(QIcon.fromTheme("document-preview"), "Preview", self)
         self.act_preview.setShortcut(QKeySequence("F5"))
+        self.act_preview.setToolTip("Preview (F5): shows every rename the ticked sections would make. Nothing changes "
+                                    "until you press Apply.")
         self.act_preview.triggered.connect(self.build_preview)
         self.act_stop = QAction(QIcon.fromTheme("media-playback-stop"), "Stop", self)
         self.act_stop.setEnabled(False)
         self.act_stop.triggered.connect(lambda: self.worker and self.worker.cancel.set())
         self.act_apply = QAction(QIcon.fromTheme("dialog-ok-apply"), "Apply…", self)
         self.act_apply.setEnabled(False)
+        self.act_apply.setToolTip("Carry out the ticked renames (you can undo them later)")
         self.act_apply.triggered.connect(self.apply)
-        act_hist = QAction(QIcon.fromTheme("edit-undo"), "History / Undo…", self)
+        act_hist = QAction(QIcon.fromTheme("edit-undo"), "Undo…", self)
+        act_hist.setToolTip("Rename history: undo earlier renames")
         act_hist.triggered.connect(lambda: HistoryDialog(self, self.cache).exec())
-        act_dats = QAction(QIcon.fromTheme("view-list-details"), "Manage DATs…", self)
-        act_dats.triggered.connect(self.manage_dats)
-        self.check_btn = QToolButton()
-        self.check_btn.setText("Check file/folder")
-        self.check_btn.setIcon(QIcon.fromTheme("document-open"))
-        self.check_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.check_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.check_btn.setToolTip("Preview the ticked sections for any ROM, archive or folder right away - no library or "
-                                  "system needed.\nYou can also drag files or folders onto this window. Nothing is "
-                                  "changed before you press Apply.")
-        cm = QMenu(self.check_btn)
-        a = cm.addAction(QIcon.fromTheme("document-open"), "ROM / archive file(s)…", self.check_files)
-        a.setShortcut(QKeySequence("Ctrl+O"))
-        a = cm.addAction(QIcon.fromTheme("folder-open"), "Folder…", self.check_folder)
-        a.setShortcut(QKeySequence("Ctrl+Shift+O"))
-        self.addActions(cm.actions())          # shortcuts work without opening the menu
-        self.check_btn.setMenu(cm)
+        a_files = QAction(QIcon.fromTheme("document-open"), "ROM / archive file(s)…", self)
+        a_files.setShortcut(QKeySequence("Ctrl+O"))
+        a_files.triggered.connect(self.check_files)
+        a_folder = QAction(QIcon.fromTheme("folder-open"), "Folder…", self)
+        a_folder.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        a_folder.triggered.connect(self.check_folder)
+        self.check_btn = menu_button(self, "Check file/folder", "document-open",
+                                     "Preview the ticked sections for any ROM, archive or folder right away - no "
+                                     "library or system needed.\nYou can also drag files or folders onto this window. "
+                                     "Nothing is changed before you press Apply.", [a_files, a_folder])
         self.setAcceptDrops(True)
-        tb.addAction(self.act_preview)
-        tb.addWidget(self.check_btn)
-        for a in (self.act_stop, self.act_apply):
-            tb.addAction(a)
-        tb.addSeparator()
-        for a in (act_hist, act_dats):
-            tb.addAction(a)
-        add_app_buttons(tb, self, "renamer")
-        tb.addWidget(ThemeButton(self))
-        tb.addWidget(UpdateButton(self, "renamer"))
+        build_top_bar(self, "renamer", [self.act_preview, self.check_btn, self.act_stop, self.act_apply, act_hist])
 
         # ---- left
-        self.picker = LibraryPicker()
+        self.picker = LibraryLine(self)
         self.picker.changed.connect(self._library_changed)
         self.systems = SystemList()
         a, n = QPushButton("All"), QPushButton("None")
@@ -212,18 +194,10 @@ class RenamerWindow(QMainWindow):
         self.use_dat_ext.setChecked(self.cfg["rename_use_dat_ext"])
         self.skip_uncached = QCheckBox("Skip CHDs ROM Verifier hasn't checked yet (checking unpacks each disc)")
         self.skip_uncached.setChecked(st.get("skip_uncached", True))
-        # where unpacked CHDs go while being checked: only matters when unchecked CHDs are included
-        self.mode = TempModeCombo(lambda: bool(self.worker and self.worker.isRunning()),
-                                  lambda m: self.statusBar().showMessage(m, 8000))
-        mrow = QHBoxLayout()
-        mrow.setContentsMargins(22, 0, 0, 0)
-        mrow.addWidget(self.mode)
-        mrow.addStretch(1)
-        self.skip_uncached.toggled.connect(lambda on: self.mode.setEnabled(not on))
-        self.mode.setEnabled(not self.skip_uncached.isChecked())
+        self.skip_uncached.setToolTip("Off: CHDs ROM Verifier hasn't checked are unpacked here to find their names, in "
+                                      "RAM or on the SSD as set in Settings → Performance.")
         for w in (self.use_dat_ext, self.skip_uncached):
             dl.addWidget(w)
-        dl.addLayout(mrow)
         dl.addStretch(1)
 
         sec_pkg = QGroupBox("Console packages (PS4 / Switch / Wii U)")
@@ -363,7 +337,7 @@ class RenamerWindow(QMainWindow):
         sel_all, sel_none = QPushButton("Check all"), QPushButton("Check none")
         sel_all.clicked.connect(lambda: self._check_all(True))
         sel_none.clicked.connect(lambda: self._check_all(False))
-        self.summary = QLabel("Build a preview to see proposed renames. Nothing is changed until you press Apply.")
+        self.summary = QLabel("Press Preview to see the proposed renames. Nothing is changed until you press Apply.")
         self.summary.setTextFormat(Qt.TextFormat.RichText)
         bottom = QHBoxLayout()
         bottom.addWidget(sel_all)
@@ -406,7 +380,12 @@ class RenamerWindow(QMainWindow):
         self.systems.load(Path(path).expanduser())
 
     def manage_dats(self):
-        DatDialog(self.picker.path(), self).exec()
+        from .settings import DATS, open_settings
+        open_settings(self, DATS)
+
+    def settings_changed(self):
+        """Settings were closed: take over the library folder and DATs."""
+        self.picker.sync()
         self.systems.load(self.picker.path())
 
     def _save_sections(self):
@@ -543,7 +522,7 @@ class RenamerWindow(QMainWindow):
                     if not do_dat:
                         nodat = []
                 if nodat:
-                    notes.append(f"No DAT for: {', '.join(nodat)} (Manage DATs, or use the cleanup rules)")
+                    notes.append(f"No DAT for: {', '.join(nodat)} (Settings → DATs, or use the cleanup rules)")
                 if skipped:
                     notes.append(f"{len(skipped)} CHD(s) not checked yet were skipped (check them in ROM Verifier, "
                                  f"or untick “Skip CHDs…”)")

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QRect, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QGuiApplication, QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QStyle, QStyledItemDelegate, QStyleOptionProgressBar, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QDialog)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QStyle, QStyledItemDelegate, QStyleOptionProgressBar, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QDialog)
 
 from .. import __version__
 from .. import chdman_tool as ct
@@ -20,7 +20,7 @@ from .. import converter as cv
 from .. import updater as up
 from ..config import get_config
 from ..compat import FROZEN, IS_WIN, find_tool
-from .common import ThemeButton, add_app_buttons, UpdateButton, startup_update_check, Worker, human, make_app, restore_geometry, save_geometry
+from .common import build_top_bar, startup_update_check, Worker, human, make_app, restore_geometry, save_geometry
 
 STATUS_COLOR = {"Queued": "#7f8790", "Running": "#2f7fd1", "Done": "#2e9d53", "Failed": "#d1452f",
                 "Skipped": "#d49a1b", "Cancelled": "#8a6fc9"}
@@ -309,11 +309,8 @@ class BatchTab(QWidget):
         outrow.addWidget(self.out_mode)
         outrow.addWidget(self.out_dir_row, 1)
         g.addRow("Output:", outrow)
-        g.addRow("CD compression:", self.cd_codec)
-        g.addRow("DVD compression:", self.dvd_codec)
-        g.addRow("Custom codecs:", self.custom_codec)
-        g.addRow("Hunk size:", self.hunk)
-        g.addRow(".iso files are:", self.iso_as)
+        # compression, hunk size, .iso detection, CPU threads and the Switch keys are set in Settings (shared by all
+        # three apps); these hidden fields carry them and are refreshed after Settings (sync_from_settings)
         g.addRow("Extract CDs:", self.split_bin)
         flags = QVBoxLayout()
         for w in (self.verify_after, self.trash, self.overwrite):
@@ -326,19 +323,14 @@ class BatchTab(QWidget):
         self.keys.setToolTip("Your own console keys (prod.keys). Only passed to nsz / nstool, never copied. "
                              "Shared with ROM Verifier and Renamer.")
         self.keys_row = file_row(self.keys, False, self, "Keys (prod.keys keys.txt);;All files (*)")
-        g.addRow("Switch keys:", self.keys_row)
         self.tkeys = QLineEdit(get_config()["title_keys"] or "")
         self.tkeys.setPlaceholderText("your title.keys (only for games whose package has no ticket)")
         self.tkeys.setToolTip("Title keys (rights ID = key, the hactool/nstool title.keys format). Most NSPs carry "
                               "their own ticket and don't need this. Shared with ROM Verifier and Renamer.")
         self.tkeys_row = file_row(self.tkeys, False, self, "Title keys (title.keys);;All files (*)")
-        g.addRow("Title keys:", self.tkeys_row)
         par = QHBoxLayout()
         par.addWidget(QLabel("Jobs at once"))
         par.addWidget(self.parallel)
-        par.addSpacing(16)
-        par.addWidget(QLabel("CPU threads per job"))
-        par.addWidget(self.procs)
         par.addStretch(1)
         self.beta_note = QLabel(
             "<b style='color:#d49a1b'>⚠ BETA - use with care.</b> Only fake / homebrew packages work; official ones "
@@ -355,10 +347,12 @@ class BatchTab(QWidget):
         g.addRow(self.beta_note)
         g.addRow("Updates:", self.ps4_merge)
         g.addRow("Performance:", par)
-        self.opts_rows = {"codec": [self.cd_codec, self.dvd_codec, self.custom_codec, self.hunk],
-                          "iso": [self.iso_as], "split": [self.split_bin], "verify": [self.verify_after],
-                          "trash": [self.trash], "keys": [self.keys_row], "tkeys": [self.tkeys_row],
+        self.opts_rows = {"split": [self.split_bin], "verify": [self.verify_after], "trash": [self.trash],
                           "beta": [self.beta_note, self.ps4_merge]}
+        self.settings_note = QLabel("<small>Compression, hunk size, how .iso files are detected, CPU threads and your "
+                                    "Switch keys are in <b>Settings</b>.</small>")
+        self.settings_note.setWordWrap(True)
+        g.addRow(self.settings_note)
         self.opts_form = g
 
         top = QHBoxLayout()
@@ -496,6 +490,20 @@ class BatchTab(QWidget):
             for w in widgets:
                 self.opts_form.setRowVisible(w, show[key]) if self.opts_form.indexOf(w) >= 0 else w.setVisible(
                     show[key])
+
+    def sync_from_settings(self) -> None:
+        """Settings were closed: take over the conversion defaults and keys chosen there."""
+        cfg = get_config()
+        saved = cfg["window_state"].get("converter_opts", {})
+        self.cd_codec.setCurrentIndex(max(0, self.cd_codec.findData(saved.get("cd_codec", "default"))))
+        self.dvd_codec.setCurrentIndex(max(0, self.dvd_codec.findData(saved.get("dvd_codec", "default"))))
+        self.custom_codec.setText(saved.get("custom_codec", ""))
+        i = self.hunk.findData(saved.get("hunk", ""))
+        self.hunk.setCurrentIndex(i) if i >= 0 else self.hunk.setEditText(str(saved.get("hunk", "")))
+        self.iso_as.setCurrentIndex(max(0, self.iso_as.findData(saved.get("iso_mode", "detect"))))
+        self.procs.setValue(int(saved.get("procs", 0) or 0))
+        self.keys.setText(cfg["switch_keys"] or "")
+        self.tkeys.setText(cfg["title_keys"] or "")
 
     def options(self) -> cv.Options:
         return cv.Options(
@@ -2129,7 +2137,7 @@ class ChdmanTab(QWidget):
 
     def showEvent(self, ev):
         """Look for a newer chdman when the tab is first opened - not at every start of the app, and not at all when
-        looking for updates is turned off (Updates ▸ Check for updates when an app starts)."""
+        looking for updates is turned off (Settings → Appearance and updates)."""
         super().showEvent(ev)
         if not self._asked and get_config()["check_updates_at_launch"]:
             self._asked = True
@@ -2317,14 +2325,7 @@ class ConverterWindow(QMainWindow):
         self.setWindowTitle("ROM Optimizer")
         self.resize(1400, 860)
         self._busy = 0
-        tb = QToolBar("Main")
-        tb.setObjectName("main-toolbar")
-        tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.addToolBar(tb)
-        add_app_buttons(tb, self, "converter")
-        tb.addWidget(ThemeButton(self))
-        tb.addWidget(UpdateButton(self, "converter"))
+        build_top_bar(self, "converter", [])
 
         self.tabs = QTabWidget()
         self.batch = BatchTab(self)
@@ -2397,6 +2398,9 @@ class ConverterWindow(QMainWindow):
 
     def set_busy(self, on: bool):
         self._busy += 1 if on else -1
+
+    def settings_changed(self):
+        self.batch.sync_from_settings()
 
     def closeEvent(self, ev):
         if self._busy > 0:

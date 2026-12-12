@@ -427,7 +427,7 @@ def convert_nsz(src: Path, out: Path, keys: Path | None) -> Callable[[TaskContex
         if not exe:
             raise RuntimeError("nsz not found (it's bundled in the packaged builds)")
         if not keys or not keys.is_file():
-            raise RuntimeError("your Switch prod.keys file is needed - set it in the NSZ options")
+            raise RuntimeError("your Switch prod.keys file is needed - set it in Settings → Switch keys")
         if out.exists():
             raise TaskSkipped(f"{out.name} already exists")
         compress = src.suffix.lower() in (".nsp", ".xci")
@@ -500,7 +500,7 @@ def extract_switch_fs(out: Path, keys: Path | None, main: tuple[Path, str], base
         if not exe:
             raise RuntimeError("nstool not found (it's bundled in the builds; from source run ./install.sh)")
         if not keys or not Path(keys).is_file():
-            raise RuntimeError("your Switch prod.keys file is needed - set it in the Switch keys option")
+            raise RuntimeError("your Switch prod.keys file is needed - set it in Settings → Switch keys")
         if out.exists():
             raise TaskSkipped(f"{out.name} already exists")
         work = out.parent / f".romtools-switch-{uuid.uuid4().hex[:8]}"

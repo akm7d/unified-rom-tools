@@ -203,5 +203,5 @@ UNVERIFIABLE_HINT = {
     "ps5": "PS5 dumps have no public DAT.",
     "ps3": "PS3 folder (JB) dumps can't be compared with Redump's ISO hashes; only ISOs can.",
     "wiiu": "No DAT here. Wii U archives (.wua) and extracted games are identified from their own data; disc images "
-            "(.wud, .iso) can be checked with Redump's DAT (Manage DATs).",
+            "(.wud, .iso) can be checked with Redump's DAT (Settings → DATs).",
 }

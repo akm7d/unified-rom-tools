@@ -8,8 +8,9 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QThread, Signal
-from PySide6.QtGui import QActionGroup, QColor, QGuiApplication, QIcon, QPalette
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QMessageBox, QPushButton, QStyleFactory, QToolButton, QTreeWidget, QTreeWidgetItem, QWidget)
+from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QKeySequence, QPalette
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QSizePolicy,
+                               QStyleFactory, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QWidget)
 
 from .. import scanner as sc
 from ..config import get_config
@@ -44,7 +45,7 @@ STATUS_HELP = {
     sc.IDENTIFIED: "Console package (PS4 PKG, Switch NSP/XCI, Wii U) identified from its own data - no DAT exists for these",
     sc.ATTENTION: "Console package with a problem: an update or DLC without its game, DLC for another region, a "
                   "duplicate or an older update",
-    sc.NODAT: "No DAT loaded for this system - open Manage DATs",
+    sc.NODAT: "No DAT loaded for this system - get one in Settings → DATs",
     sc.ERROR: "Could not read the file",
     sc.SKIPPED: "Folders and non-game files are not checked",
 }
@@ -157,34 +158,6 @@ def apply_theme(theme: str) -> None:
         app.setPalette(_native["palette"])
 
 
-class ThemeButton(QToolButton):
-    """Toolbar button: Theme ▸ Follow system / Dark / Light (saved, shared by all three apps)."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setText("Theme")
-        self.setIcon(QIcon.fromTheme("preferences-desktop-theme"))
-        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.setToolTip("Appearance: dark, light, or follow the system (applies to all three apps)")
-        menu = QMenu(self)
-        group = QActionGroup(self)
-        group.setExclusive(True)
-        for key, label in THEMES.items():
-            act = menu.addAction(label)
-            act.setCheckable(True)
-            act.setChecked(key == current_theme())
-            act.triggered.connect(lambda _=False, k=key: self._choose(k))
-            group.addAction(act)
-        self.setMenu(menu)
-
-    def _choose(self, key: str):
-        cfg = get_config()
-        cfg["theme"] = key
-        cfg.save()
-        apply_theme(key)
-
-
 def is_dark() -> bool:
     pal = QApplication.palette()
     return pal.color(QPalette.ColorRole.Window).lightness() < 128
@@ -239,74 +212,6 @@ class Worker(QThread):
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
             self.failed.emit(f"{exc.__class__.__name__}: {exc}")
-
-
-class TempModeCombo(QComboBox):
-    """Where CHDs are unpacked while they're checked (RAM or SSD). A run already going keeps its choice; a change
-    applies to the next run."""
-
-    def __init__(self, is_running=lambda: False, notify=lambda msg: None, parent=None):
-        super().__init__(parent)
-        self.is_running, self.notify = is_running, notify
-        self.addItem(QIcon.fromTheme("media-flash"), "Unpack CHDs in RAM (slower, spares the SSD)", "ram")
-        self.addItem(QIcon.fromTheme("drive-harddisk-solidstate"), "Unpack CHDs on the SSD (faster)", "ssd")
-        self.setToolTip("To check a CHD, its disc has to be unpacked. This picks where:\n\n"
-                        "RAM: unpacked a piece at a time and hashed as it goes (about 35 MB of RAM per CHD). Nothing "
-                        "is written to your SSD, so it doesn't wear it; a bit slower.\n"
-                        "SSD: the whole disc is unpacked to the temp folder (Settings), hashed, then deleted. "
-                        "Faster, but writes up to a full disc image (up to ~9 GB for a PS2 DVD) per CHD.\n\n"
-                        "Also used by Fix CHD types. A change during a run applies to the next run.")
-        self.setCurrentIndex(max(0, self.findData(get_config()["temp_mode"])))
-        from ..compat import ram_mode_supported
-        if not ram_mode_supported():  # Windows: no tmpfs streaming; temp files only
-            self.model().item(0).setEnabled(False)
-            self.setItemText(0, "Unpack CHDs in RAM (Linux only)")
-            self.setCurrentIndex(1)
-        self.currentIndexChanged.connect(self._changed)
-
-    def _changed(self, _i):
-        cfg = get_config()
-        cfg["temp_mode"] = self.currentData()
-        cfg.save()
-        where = "in RAM" if self.currentData() == "ram" else "on the SSD"
-        if self.is_running():
-            self.notify(f"CHDs will be unpacked {where} from the next run (the current run keeps its choice).")
-        else:
-            self.notify(f"CHDs will be unpacked {where}.")
-
-    def sync(self):
-        self.blockSignals(True)
-        self.setCurrentIndex(max(0, self.findData(get_config()["temp_mode"])))
-        self.blockSignals(False)
-
-
-class LibraryPicker(QWidget):
-    changed = Signal(str)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        self.edit = QLineEdit(get_config()["library_root"])
-        self.edit.setPlaceholderText("Library folder containing one sub-folder per system")
-        self.edit.setClearButtonEnabled(True)
-        btn = QPushButton(QIcon.fromTheme("folder-open"), "Browse…")
-        btn.clicked.connect(self._browse)
-        self.edit.editingFinished.connect(lambda: self.changed.emit(self.path_str()))
-        lay.addWidget(self.edit, 1)
-        lay.addWidget(btn)
-
-    def path_str(self) -> str:
-        return self.edit.text().strip()
-
-    def path(self) -> Path:
-        return Path(self.path_str()).expanduser()
-
-    def _browse(self):
-        d = QFileDialog.getExistingDirectory(self, "Choose ROM library folder", self.path_str())
-        if d:
-            self.edit.setText(d)
-            self.changed.emit(d)
 
 
 class SystemList(QTreeWidget):
@@ -417,51 +322,6 @@ def save_geometry(win, key: str) -> None:
 
 
 # ---------------------------------------------------------------- updates (romtools itself)
-
-class UpdateButton(QToolButton):
-    """Toolbar button: Updates ▸ Check for updates now / Check at launch / About. ``module`` is the app this window
-    is (verifier / renamer / converter), so it can be restarted into the new version."""
-
-    def __init__(self, parent, module: str):
-        super().__init__(parent)
-        from .. import __version__
-        self.win, self.module = parent, module
-        self.setText("Updates")
-        self.setIcon(QIcon.fromTheme("system-software-update"))
-        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.setToolTip(f"romtools {__version__}: check for a newer version (shared by all three apps)")
-        menu = QMenu(self)
-        menu.addAction(QIcon.fromTheme("view-refresh"), "Check for updates now", lambda: check_updates(self.win,
-                                                                                                    module, True))
-        self.auto = menu.addAction("Check for updates when an app starts")
-        self.auto.setCheckable(True)
-        self.auto.setChecked(bool(get_config()["check_updates_at_launch"]))
-        self.auto.toggled.connect(self._toggle)
-        menu.addSeparator()
-        menu.addAction(QIcon.fromTheme("help-about"), f"About Unified Rom Tools {__version__}", self._about)
-        menu.addAction(QIcon.fromTheme("help-contents"), "Credits (tools, libraries, databases)",
-                       lambda: show_credits(self.win))
-        self.setMenu(menu)
-
-    def _toggle(self, on: bool):
-        cfg = get_config()
-        cfg["check_updates_at_launch"] = on
-        cfg.save()
-
-    def _about(self):
-        from .. import __version__
-        from .. import selfupdate as su
-        where = f"<br>Updates: <a href='https://github.com/{su.GITHUB_REPO}/releases'>github.com/{su.GITHUB_REPO}" \
-                f"</a>" if su.GITHUB_REPO else ""
-        QMessageBox.about(self.win, "About Unified Rom Tools",
-                          f"<b>Unified Rom Tools (URT) {__version__}</b><br>ROM Verifier, ROM Renamer and ROM "
-                          f"Optimizer.<br>Free software under the GNU GPL v3.0, without any warranty.{where}"
-                          f"<br><br><b>Written by AI:</b> this software was written by Claude, an AI model made by "
-                          f"Anthropic, directed and tested by its maintainer. Keep backups of anything you can't "
-                          f"replace and check previews before applying changes.<br><br>Built on many open-source "
-                          f"tools and databases: Updates ▸ <i>Credits</i>.")
-
 
 def startup_update_check(win, module: str) -> None:
     """Called once a window is shown: quietly check for a newer release (if enabled and not checked recently)."""
@@ -618,25 +478,169 @@ APPS = (("verifier", "ROM Verifier", "rom-verifier"), ("renamer", "ROM Renamer",
         ("converter", "ROM Optimizer", "rom-optimizer"))
 
 
-def add_app_buttons(tb, win, current: str) -> None:
-    """'Open ROM …' buttons for the other two apps, in the same order and place in every app's toolbar."""
-    from PySide6.QtGui import QAction
-    from ..compat import resource_dir
-    tb.addSeparator()
-    for module, name, icon in APPS:
-        if module == current:
-            continue
-        act = QAction(QIcon.fromTheme(icon, QIcon(str(resource_dir() / "icons" / f"{icon}.svg"))), f"Open {name}", win)
-        act.setToolTip(f"Start {name} (opens in its own window)")
-        act.triggered.connect(lambda _=False, m=module, n=name: _launch(win, m, n))
-        tb.addAction(act)
-    tb.addSeparator()
-
-
-
 def _launch(win, module: str, name: str) -> None:
     from ..compat import launch_app
     try:
         launch_app(module)
     except OSError as exc:
         QMessageBox.warning(win, f"Open {name}", f"{name} couldn't be started:\n{exc}")
+
+
+# ---------------------------------------------------------------- the top bar, the same in all three apps
+#   [ROM Verifier | ROM Renamer | ROM Optimizer]  this app's own actions …………  [Settings] [☰]
+
+def _about(win) -> None:
+    from .. import __version__
+    from .. import selfupdate as su
+    where = f"<br>Updates: <a href='https://github.com/{su.GITHUB_REPO}/releases'>github.com/{su.GITHUB_REPO}" \
+            f"</a>" if su.GITHUB_REPO else ""
+    QMessageBox.about(win, "About Unified Rom Tools",
+                      f"<b>Unified Rom Tools (URT) {__version__}</b><br>ROM Verifier, ROM Renamer and ROM "
+                      f"Optimizer.<br>Free software under the GNU GPL v3.0, without any warranty.{where}"
+                      f"<br><br><b>Written by AI:</b> this software was written by Claude, an AI model made by "
+                      f"Anthropic, directed and tested by its maintainer. Keep backups of anything you can't "
+                      f"replace and check previews before applying changes.<br><br>Built on many open-source "
+                      f"tools and databases: ☰ ▸ <i>Credits</i>.")
+
+
+class AppSwitcher(QWidget):
+    """The three apps side by side; the one this window is stays pressed, the others start it."""
+
+    def __init__(self, win, current: str):
+        super().__init__(win)
+        from ..compat import resource_dir
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.buttons = {}
+        for module, name, icon in APPS:
+            b = QToolButton(self)
+            b.setText(name)
+            b.setIcon(QIcon.fromTheme(icon, QIcon(str(resource_dir() / "icons" / f"{icon}.svg"))))
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            b.setCheckable(True)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)    # like the other top-bar buttons (no focus frame at start)
+            b.setAutoRaise(module != current)
+            if module == current:
+                b.setChecked(True)
+                b.setToolTip(f"You're in {name}")
+                b.clicked.connect(lambda _=False, b=b: b.setChecked(True))
+            else:
+                b.setToolTip(f"Open {name} (in its own window)")
+                b.clicked.connect(lambda _=False, b=b, m=module, n=name: (b.setChecked(False), _launch(win, m, n)))
+            lay.addWidget(b)
+            self.buttons[module] = b
+
+
+class MainMenuButton(QToolButton):
+    """☰: updates, about, credits."""
+
+    def __init__(self, win, module: str):
+        super().__init__(win)
+        from .. import __version__
+        self.setIcon(QIcon.fromTheme("application-menu", QIcon.fromTheme("open-menu")))
+        self.setText("☰")
+        self.setAccessibleName("Menu")
+        self.setToolTip(f"Unified Rom Tools {__version__}: updates, about, credits")
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        menu = QMenu(self)
+        menu.addAction(QIcon.fromTheme("system-software-update"), "Check for updates now",
+                       lambda: check_updates(win, module, True))
+        menu.addSeparator()
+        menu.addAction(QIcon.fromTheme("help-about"), f"About Unified Rom Tools {__version__}", lambda: _about(win))
+        menu.addAction(QIcon.fromTheme("help-contents"), "Credits (tools, libraries, databases)",
+                       lambda: show_credits(win))
+        self.setMenu(menu)
+
+
+def menu_button(win, text: str, icon: str, tip: str, actions: list) -> QToolButton:
+    """A top-bar button with a dropdown. ``actions``: QActions, or None for a separator. Their shortcuts work without
+    opening the menu."""
+    b = QToolButton(win)
+    b.setText(text)
+    b.setIcon(QIcon.fromTheme(icon))
+    b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+    b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    b.setToolTip(tip)
+    m = QMenu(b)
+    m.setToolTipsVisible(True)
+    for a in actions:
+        m.addSeparator() if a is None else m.addAction(a)
+    win.addActions([a for a in actions if a is not None])
+    b.setMenu(m)
+    return b
+
+
+def build_top_bar(win, module: str, middle: list) -> QToolBar:
+    """The top bar every app shares. ``middle``: this app's own actions (QAction or a widget)."""
+    from .settings import open_settings
+    tb = QToolBar("Main")
+    tb.setObjectName("main-toolbar")
+    tb.setMovable(False)
+    tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+    win.addToolBar(tb)
+    tb.addWidget(AppSwitcher(win, module))
+    if middle:
+        tb.addSeparator()
+    for item in middle:
+        tb.addAction(item) if isinstance(item, QAction) else tb.addWidget(item)
+    spacer = QWidget()
+    spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    tb.addWidget(spacer)
+    win.act_settings = QAction(QIcon.fromTheme("configure", QIcon.fromTheme("preferences-system")), "Settings", win)
+    win.act_settings.setShortcut(QKeySequence("Ctrl+,"))
+    win.act_settings.setToolTip("Settings for all three apps: library, DATs, Switch keys, performance, conversion, "
+                                "theme (Ctrl+,)")
+    win.act_settings.triggered.connect(lambda: open_settings(win))
+    tb.addAction(win.act_settings)
+    tb.addWidget(MainMenuButton(win, module))
+    return tb
+
+
+class LibraryLine(QWidget):
+    """The library folder, shown on the left of ROM Verifier and ROM Renamer. It's chosen in Settings."""
+    changed = Signal(str)
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.label = QLabel()
+        self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        btn = QPushButton("Change…")
+        btn.setToolTip("Choose the library folder in Settings (used by all three apps)")
+        btn.clicked.connect(self._change)
+        lay.addWidget(self.label, 1)
+        lay.addWidget(btn)
+        self._path = ""
+        self.set_path(get_config()["library_root"] or "")
+
+    def set_path(self, p: str) -> None:
+        self._path = p
+        name = Path(p).name or p or "(none chosen)"
+        missing = p and not Path(p).expanduser().is_dir()
+        self.label.setText(f"{name}" + (" <span style='color:#d1452f'>(not found)</span>" if missing else ""))
+        self.label.setToolTip(p + ("\nThis folder can't be found right now (a network share that isn't connected?)"
+                                   if missing else ""))
+
+    def path_str(self) -> str:
+        return self._path
+
+    def path(self) -> Path:
+        return Path(self._path).expanduser()
+
+    def _change(self):
+        from .settings import LIBRARY, open_settings
+        open_settings(self.win, LIBRARY)
+
+    def sync(self) -> None:
+        """After Settings: take over a new library folder."""
+        new = get_config()["library_root"] or ""
+        if new != self._path:
+            self.set_path(new)
+            self.changed.emit(new)
+        else:
+            self.set_path(new)

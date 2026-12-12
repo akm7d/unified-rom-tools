@@ -1,0 +1,302 @@
+"""One Settings window shared by ROM Verifier, ROM Renamer and ROM Optimizer (pages on the left, one page shown)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox,
+                               QStackedWidget, QVBoxLayout, QWidget)
+
+from ..config import get_config
+
+LIBRARY, DATS, KEYS, PERFORMANCE, CONVERSION, APPEARANCE = range(6)
+PAGES = ((LIBRARY, "Library", "folder"), (DATS, "DATs", "view-list-details"),
+         (KEYS, "Switch keys", "dialog-password"), (PERFORMANCE, "Performance", "speedometer"),
+         (CONVERSION, "Conversion", "media-optical"), (APPEARANCE, "Appearance and updates", "preferences-desktop-theme"))
+
+
+def _path_row(edit: QLineEdit, parent, title: str, folder: bool, filter_: str = "") -> QWidget:
+    w = QWidget()
+    lay = QHBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    btn = QPushButton(QIcon.fromTheme("folder-open"), "Browse…")
+
+    def browse():
+        if folder:
+            got = QFileDialog.getExistingDirectory(parent, title, edit.text())
+        else:
+            got = QFileDialog.getOpenFileName(parent, title, edit.text(), filter_)[0]
+        if got:
+            edit.setText(got)
+    btn.clicked.connect(browse)
+    lay.addWidget(edit, 1)
+    lay.addWidget(btn)
+    return w
+
+
+def _note(text: str) -> QLabel:
+    lab = QLabel(f"<small>{text}</small>")
+    lab.setWordWrap(True)
+    lab.setTextFormat(Qt.TextFormat.RichText)
+    return lab
+
+
+class SettingsDialog(QDialog):
+    """Settings for all three apps. Nothing is saved until OK; the DATs page saves as you go (downloads)."""
+
+    def __init__(self, parent=None, page: int = LIBRARY):
+        super().__init__(parent)
+        self.setWindowTitle("Settings - Unified Rom Tools")
+        self.resize(980, 620)
+        self.cfg = get_config()
+        self._dats = None                       # the DAT manager page, made when first shown
+        self._dats_root = None
+
+        self.nav = QListWidget()
+        self.nav.setMaximumWidth(210)
+        self.stack = QStackedWidget()
+        builders = {LIBRARY: self._library_page, DATS: self._dats_page, KEYS: self._keys_page,
+                    PERFORMANCE: self._performance_page, CONVERSION: self._conversion_page,
+                    APPEARANCE: self._appearance_page}
+        for key, label, icon in PAGES:
+            self.nav.addItem(QListWidgetItem(QIcon.fromTheme(icon), label))
+            self.stack.addWidget(builders[key]())
+        self.nav.currentRowChanged.connect(self._show)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        body = QHBoxLayout()
+        body.addWidget(self.nav)
+        body.addWidget(self.stack, 1)
+        lay = QVBoxLayout(self)
+        lay.addLayout(body, 1)
+        lay.addWidget(bb)
+        self.nav.setCurrentRow(page)
+
+    # ------------------------------------------------------------------ pages
+    def _page(self, title: str, intro: str = "") -> tuple[QWidget, QFormLayout]:
+        w = QWidget()
+        outer = QVBoxLayout(w)
+        head = QLabel(f"<b>{title}</b>")
+        outer.addWidget(head)
+        if intro:
+            outer.addWidget(_note(intro))
+        form = QFormLayout()
+        outer.addLayout(form)
+        outer.addStretch(1)
+        return w, form
+
+    def _library_page(self) -> QWidget:
+        w, form = self._page("Library", "The folder that holds your ROMs, with one sub-folder per system (psx, snes, "
+                                        "switch …, as RomM, ES-DE or Batocera name them). Used by all three apps.")
+        self.library = QLineEdit(self.cfg["library_root"] or "")
+        self.library.setPlaceholderText("Folder with one sub-folder per system")
+        form.addRow("Library folder:", _path_row(self.library, self, "Choose ROM library folder", True))
+        forget = QPushButton(QIcon.fromTheme("edit-clear-history"), "Forget all remembered scans…")
+        forget.setToolTip("Deletes the stored hashes. The next scan will check every ROM again.")
+        forget.clicked.connect(self._forget)
+        form.addRow("Remembered scans:", forget)
+        form.addRow("", _note("Scan results are remembered, so the next scan only checks files that are new or "
+                              "changed."))
+        return w
+
+    def _dats_page(self) -> QWidget:
+        self.dats_box = QWidget()
+        QVBoxLayout(self.dats_box).setContentsMargins(0, 0, 0, 0)
+        return self.dats_box
+
+    def _keys_page(self) -> QWidget:
+        from .. import packages as _pk
+        w, form = self._page("Switch keys", "Your own console keys, read but never copied. Needed to read Switch "
+                                            "packages' names and versions, and for NSZ and RomFS / ExeFS in ROM "
+                                            "Optimizer. No keys are included with these apps.")
+        self.keys = QLineEdit(str(_pk.switch_keys(self.cfg) or ""))
+        self.keys.setPlaceholderText("prod.keys")
+        self.tkeys = QLineEdit(str(_pk.title_keys(self.cfg) or ""))
+        self.tkeys.setPlaceholderText("title.keys (optional)")
+        form.addRow("prod.keys:", _path_row(self.keys, self, "Switch keys", False,
+                                            "Keys (prod.keys keys.txt);;All files (*)"))
+        form.addRow("title.keys:", _path_row(self.tkeys, self, "Title keys", False,
+                                             "Title keys (title.keys);;All files (*)"))
+        form.addRow("", _note("title.keys is only needed for games whose package has no ticket; most have one."))
+        return w
+
+    def _performance_page(self) -> QWidget:
+        from ..compat import ram_mode_supported
+        w, form = self._page("Performance", "How hard the apps work at once. Fewer at once suits a network share; "
+                                            "more helps on a fast local drive.")
+        self.workers = QSpinBox(minimum=1, maximum=32, value=int(self.cfg["workers"]))
+        form.addRow("Files checked at once:", self.workers)
+        self.chd_workers = QSpinBox(minimum=1, maximum=8, value=int(self.cfg["chd_workers"]))
+        form.addRow("CHDs unpacked at once:", self.chd_workers)
+        self.temp_mode = QComboBox()
+        self.temp_mode.addItem("In RAM (a bit slower, nothing written to your SSD)", "ram")
+        self.temp_mode.addItem("On the SSD (faster, writes up to a whole disc per CHD)", "ssd")
+        if not ram_mode_supported():
+            self.temp_mode.model().item(0).setEnabled(False)
+            self.temp_mode.setItemText(0, "In RAM (Linux only)")
+        self.temp_mode.setCurrentIndex(max(0, self.temp_mode.findData(self.cfg["temp_mode"])))
+        form.addRow("Unpack CHDs to check them:", self.temp_mode)
+        self.tmp = QLineEdit(self.cfg["tmp_dir"])
+        form.addRow("SSD temp folder:", _path_row(self.tmp, self, "Temp folder", True))
+        form.addRow("", _note("Used when CHDs are unpacked on the SSD. A PS2 DVD needs up to about 9 GB here. "
+                              "A change applies from the next scan."))
+        return w
+
+    def _conversion_page(self) -> QWidget:
+        from .. import converter as cv
+        w, form = self._page("Conversion", "Defaults for ROM Optimizer's conversions. The chdman defaults give the "
+                                           "best compatibility with emulators.")
+        saved = self.cfg["window_state"].get("converter_opts", {})
+        self.cd_codec, self.dvd_codec = QComboBox(), QComboBox()
+        for box, codecs, key in ((self.cd_codec, cv.CD_CODECS, "cd_codec"), (self.dvd_codec, cv.DVD_CODECS, "dvd_codec")):
+            for k, (label, _v) in codecs.items():
+                box.addItem(label, k)
+            box.setCurrentIndex(max(0, box.findData(saved.get(key, "default"))))
+        form.addRow("CD compression:", self.cd_codec)
+        form.addRow("DVD compression:", self.dvd_codec)
+        self.custom_codec = QLineEdit(saved.get("custom_codec", ""))
+        self.custom_codec.setPlaceholderText("lzma,zlib,huff,flac")
+        form.addRow("Custom codecs:", self.custom_codec)
+        form.addRow("", _note("Optional. When set, it replaces both compressions above."))
+        self.hunk = QComboBox()
+        self.hunk.setEditable(True)
+        self.hunk.addItem("chdman default", "")
+        self.hunk.addItem("2048 - PSP / PS2 DVDs (faster seeking, slightly bigger)", "2048")
+        self.hunk.addItem("19584 - CD default", "19584")
+        i = self.hunk.findData(saved.get("hunk", ""))
+        if i >= 0:
+            self.hunk.setCurrentIndex(i)
+        else:
+            self.hunk.setEditText(str(saved.get("hunk", "")))
+        form.addRow("Hunk size:", self.hunk)
+        self.iso_as = QComboBox()
+        self.iso_as.addItem("Detect from the disc, DAT and system folder (recommended)", "detect")
+        self.iso_as.addItem("Always DVD", "dvd")
+        self.iso_as.addItem("Always CD", "cd")
+        self.iso_as.setCurrentIndex(max(0, self.iso_as.findData(saved.get("iso_mode", "detect"))))
+        form.addRow(".iso files are:", self.iso_as)
+        import os
+        self.procs = QSpinBox(minimum=0, maximum=os.cpu_count() or 64, value=int(saved.get("procs", 0) or 0))
+        self.procs.setSpecialValueText("all cores")
+        form.addRow("CPU threads per job:", self.procs)
+        from ..chdman_tool import chdman_bin, version
+        try:
+            exe = chdman_bin()
+            v = version(exe) if exe else None
+            which = f"chdman {v.number} ({exe})" if v else "not found"
+        except Exception:  # noqa: BLE001 - only informative
+            which = "unknown"
+        form.addRow("chdman in use:", _note(f"{which}<br>Choose another one or update it in ROM Optimizer → "
+                                            f"chdman (advanced)."))
+        return w
+
+    def _appearance_page(self) -> QWidget:
+        from .common import THEMES, current_theme
+        w, form = self._page("Appearance and updates")
+        self.theme = QComboBox()
+        for key, label in THEMES.items():
+            self.theme.addItem(label, key)
+        self.theme.setCurrentIndex(max(0, self.theme.findData(current_theme())))
+        form.addRow("Theme:", self.theme)
+        self.check_updates = QCheckBox("Check for a new version when an app starts (at most twice a day)")
+        self.check_updates.setChecked(bool(self.cfg["check_updates_at_launch"]))
+        form.addRow("Updates:", self.check_updates)
+        return w
+
+    # ------------------------------------------------------------------ behaviour
+    def _show(self, row: int):
+        if row == DATS:
+            self._make_dats()
+        self.stack.setCurrentIndex(row)
+
+    def _make_dats(self):
+        """The DAT manager, for the library folder currently entered on the Library page."""
+        from .datdialog import DatDialog
+        from PySide6.QtWidgets import QDialogButtonBox as BB
+        root = Path(self.library.text().strip() or "/nonexistent").expanduser()
+        if self._dats is not None and self._dats_root == root:
+            return
+        if self._dats is not None:
+            if self._dats.worker and self._dats.worker.isRunning():
+                return                      # keep the running one
+            self._dats.setParent(None)
+            self._dats.deleteLater()
+        self._dats = DatDialog(root, self.dats_box)
+        self._dats.setWindowFlags(Qt.WindowType.Widget)
+        for bb in self._dats.findChildren(BB):
+            bb.hide()                       # its Close button: Settings has its own
+        self.dats_box.layout().addWidget(self._dats)
+        self._dats_root = root
+
+    def _forget(self):
+        if QMessageBox.question(self, "Forget remembered scans",
+                                "Delete all remembered scan results? The next scan will have to check every ROM "
+                                "again (hours for a large CHD library).") != QMessageBox.StandardButton.Yes:
+            return
+        from ..cache import HashCache
+        HashCache().clear()
+        QMessageBox.information(self, "Remembered scans", "Forgotten.")
+
+    def _dats_busy(self) -> bool:
+        if self._dats is not None and self._dats.worker and self._dats.worker.isRunning():
+            QMessageBox.information(self, "DATs", "DATs are still downloading. Close Settings when they're done.")
+            self.nav.setCurrentRow(DATS)
+            return True
+        return False
+
+    def reject(self):
+        if not self._dats_busy():
+            super().reject()
+
+    def accept(self):
+        if self._dats_busy():
+            return
+        from ..compat import default_tmp_dir
+        k, t = self.keys.text().strip(), self.tkeys.text().strip()
+        for path, what in ((k, "prod.keys"), (t, "title.keys")):
+            if path and not Path(path).is_file():
+                self.nav.setCurrentRow(KEYS)
+                QMessageBox.warning(self, "Switch keys", f"{what}: {path} doesn't exist.")
+                return
+        lib = self.library.text().strip()
+        if lib and not Path(lib).expanduser().is_dir():
+            self.nav.setCurrentRow(LIBRARY)
+            if QMessageBox.question(self, "Library", f"{lib} isn't a folder that exists (right now). Use it anyway?") \
+                    != QMessageBox.StandardButton.Yes:
+                return
+        cfg = self.cfg
+        cfg["library_root"] = lib or cfg["library_root"]
+        cfg["switch_keys"], cfg["title_keys"] = k, t
+        cfg["workers"], cfg["chd_workers"] = self.workers.value(), self.chd_workers.value()
+        cfg["temp_mode"] = self.temp_mode.currentData()
+        cfg["tmp_dir"] = self.tmp.text().strip() or default_tmp_dir()
+        hunk = self.hunk.currentData() if self.hunk.currentText() == self.hunk.itemText(self.hunk.currentIndex()) \
+            else self.hunk.currentText().strip()
+        opts = cfg["window_state"].setdefault("converter_opts", {})
+        opts.update(cd_codec=self.cd_codec.currentData(), dvd_codec=self.dvd_codec.currentData(),
+                    custom_codec=self.custom_codec.text().strip(), hunk=hunk or "", iso_mode=self.iso_as.currentData(),
+                    procs=self.procs.value(), switch_keys=k)
+        cfg["check_updates_at_launch"] = self.check_updates.isChecked()
+        theme = self.theme.currentData()
+        changed_theme = theme != (cfg["theme"] or "")
+        cfg["theme"] = theme
+        cfg.save()
+        if changed_theme:
+            from .common import apply_theme
+            apply_theme(theme)
+        super().accept()
+
+
+def open_settings(win, page: int = LIBRARY) -> bool:
+    """Show Settings over ``win``; afterwards the window takes over what changed (``win.settings_changed()``)."""
+    dlg = SettingsDialog(win, page)
+    ok = dlg.exec() == QDialog.DialogCode.Accepted
+    if ok and hasattr(win, "settings_changed"):
+        win.settings_changed()
+    elif hasattr(win, "settings_changed") and dlg._dats is not None:
+        win.settings_changed()              # DATs may have been downloaded even when cancelling
+    return ok
