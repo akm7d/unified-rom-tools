@@ -257,7 +257,7 @@ class DataPage(QWidget):
                       ("DATs", DAT_DIR, "The No-Intro and Redump lists ROMs are checked against"),
                       ("Remembered scans", CACHE_DIR, "So a scan only reads what's new or changed"),
                       ("Job logs", DATA_DIR / "logs", "ROM Optimizer's logs of failed jobs"),
-                      ("Rename history", JOURNAL_DIR, "What Undo Renames can put back"),
+                      ("Rename history", JOURNAL_DIR, "What Rename History can undo"),
                       ("BIOS list", bi.LIST.parent, "Downloaded for Check BIOS Files"),
                       ("Game update list", up._versions_file(), "Downloaded for Check Game Updates"),
                       ("chdman builds", BUILD_DIR, "Versions built in Settings → chdman"))

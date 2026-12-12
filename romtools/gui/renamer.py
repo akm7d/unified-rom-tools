@@ -50,7 +50,7 @@ def op_action(op) -> tuple[str, bool]:
 class HistoryDialog(QDialog):
     def __init__(self, parent, cache):
         super().__init__(parent)
-        self.setWindowTitle("Rename history")
+        self.setWindowTitle("Rename History")
         self.resize(760, 460)
         self.cache = cache
         self.list = QListWidget()
@@ -148,8 +148,8 @@ class RenamerWindow(QMainWindow):
         self.act_apply.setEnabled(False)
         self.act_apply.setToolTip("Carry out the ticked renames (you can undo them later)")
         self.act_apply.triggered.connect(self.apply)
-        act_hist = QAction(QIcon.fromTheme("edit-undo"), "Undo Renames…", self)
-        act_hist.setToolTip("Rename history: undo earlier renames")
+        act_hist = QAction(QIcon.fromTheme("document-open-recent"), "Rename History…", self)
+        act_hist.setToolTip("Every rename batch you applied; undo any of them")
         act_hist.triggered.connect(lambda: HistoryDialog(self, self.cache).exec())
         a_files = QAction(QIcon.fromTheme("document-open"), "ROM / Archive File(s)…", self)
         a_files.setShortcut(QKeySequence("Ctrl+O"))
@@ -236,7 +236,7 @@ class RenamerWindow(QMainWindow):
         sec_sort.setToolTip("Moves ROMs that lie loose, or in another system's folder, into their own system's folder "
                             "(snes, psx …). The system comes from the ROM's data, never from its name or where it is. "
                             "Uses the folder you already have for a system, or makes one. Nothing moves before you "
-                            "press Rename Now, and Undo Renames puts everything back.")
+                            "press Rename Now, and Rename History can put everything back.")
         sl = QVBoxLayout(sec_sort)
         self.s_header = QCheckBox("Also ROMs no DAT knows (by their own header)")
         self.s_header.setToolTip("Hacks, translations, homebrew, and systems without a DAT: the ROM's own header says "
@@ -748,7 +748,7 @@ class RenamerWindow(QMainWindow):
                     + (f", {n_move} move(s) into other folders" if n_move else "")
                     + (f", {n_dirs} empty folder(s) removed" if n_dirs else "") + "?")
         box.setInformativeText("Existing files are never overwritten. Every change is logged and can be reverted "
-                               "from Undo Renames.")
+                               "from Rename History.")
         box.setDetailedText(sample + more)
         box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -760,9 +760,9 @@ class RenamerWindow(QMainWindow):
         if errors:
             QMessageBox.warning(self, "Some renames failed", f"{done} done, {len(errors)} failed:\n\n"
                                 + "\n".join(errors[:30]))
-        self.status.setText(f"Renamed {done} item(s). Undo Renames can put them back (log: {jpath.name}).")
+        self.status.setText(f"Renamed {done} item(s). Rename History can undo them (log: {jpath.name}).")
         task_finished(self, "Rename Now", f"Renamed {done} item(s)" + (f", {len(errors)} failed." if errors else "."),
-                      started, details="Undo Renames can put them back.", popup=not errors, banner=self.banner,
+                      started, details="Rename History can undo them.", popup=not errors, banner=self.banner,
                       state="warn" if errors else "ok")
         self.ops = []
         self._fill()

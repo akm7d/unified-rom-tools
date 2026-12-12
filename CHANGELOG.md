@@ -11,6 +11,7 @@ patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after 
 - **Fix: ROM Renamer now renames misnamed cue/bin games** (e.g. a PS1 `Game.cue` the Verifier marks Misnamed). Before, it
   skipped every cue set. The cue gets the DAT name; misnamed tracks are renamed too and the cue's FILE lines rewritten
   to match (its encoding and line ends kept); playlists (.m3u) that list the cue are updated. All of it can be undone.
+- ROM Renamer: *Undo Renames…* is now **Rename History…** (the list of every rename batch, each of which can be undone).
 - *Look for a newer list*: in the background when ROM Verifier starts, once a day (the default) or once a week, every
   start, or never (only with Update Now).
 

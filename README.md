@@ -183,7 +183,7 @@ Every proposal shows in a table: untick or edit the new name (double-click). Pro
 items → same name, invalid name) are flagged and never applied. **`.m3u` playlists are updated** when
 discs are renamed (and renamed themselves when all of their discs are). Nothing changes until **Rename Now**;
 existing files are never overwritten. Every batch is journaled in `~/.local/share/romtools/rename-journal/`
-and can be reverted from **Undo Renames**.
+and can be reverted from **Rename History**.
 
 **Console packages** section: names PS4 PKGs and Switch packages from their own data, in the library's style:
 `Title [CUSA00000]`, `Title [CUSA00000] (Update v1.09)`, `Title [CUSA00000] (DLC - Name)`, and for Switch

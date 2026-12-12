@@ -200,7 +200,7 @@ def _middle(win):
 
 def test_buttons_say_what_they_do(windows):
     assert _middle(windows["verifier"]) == ["Scan Library", "Check Files…", "Stop", "Library Checks", "Fix CHD Types…"]
-    assert _middle(windows["renamer"]) == ["Scan Library for Renames", "Rename Specific Files…", "Stop", "Rename Now…", "Undo Renames…"]
+    assert _middle(windows["renamer"]) == ["Scan Library for Renames", "Rename Specific Files…", "Stop", "Rename Now…", "Rename History…"]
     from romtools.gui.common import MainMenuButton
     menu = windows["verifier"].findChild(MainMenuButton).menu()
     assert [a.text() for a in menu.actions()][0] == "Export Report…"
