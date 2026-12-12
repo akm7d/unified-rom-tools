@@ -31,6 +31,9 @@ A simpler, shared layout for all three apps:
   Both can be turned off in Settings → General.
 - A change in Settings reaches the other two apps when you switch to them, even when they're already open.
 - Settings keeps a key file or library on a network share that isn't mounted right now, instead of emptying it.
+- **Check Game Updates** fills a new **Update** column in words ("Up to date (update 4, 1 Feb 2024)", "Update 5
+  available (10 May 2024) · you have 4") instead of raw versions after an arrow in the Notes; DLC rows stay empty. A
+  *Newer update* chip and the banner's *Show Them* list the games with a newer update; reports include the column.
 - The Wii U DAT is no longer offered for download: Redump doesn't publish it, so the download always failed. If you have
   it, add it with *Add DAT File…*. When a DAT download gets a web page instead, the server's own reason is shown.
 

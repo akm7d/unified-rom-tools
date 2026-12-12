@@ -277,3 +277,44 @@ def test_every_task_ends_with_a_banner_even_a_quick_one(windows, monkeypatch):
     assert v.banner.isHidden()
     for w in (windows["renamer"].banner, windows["converter"].batch.banner, windows["converter"].space.banner):
         assert w.isHidden()
+
+
+def test_update_notes_say_it_in_words():
+    from romtools import updates as up
+    L = up.Latest("0100ABCD00010000", 4 * 65536, "2024-02-01")
+    assert up.describe(L, 4 * 65536, "1.6.0")[:2] == ("current", "Up to date (update 4, 1 Feb 2024)")
+    state, text, tip = up.describe(L, 3 * 65536, "1.5.0")
+    assert (state, text) == ("newer", "Update 4 available (1 Feb 2024) · you have 3")
+    assert "You have update 3 (1.5.0)." in tip and "titledb" in tip
+    assert up.describe(L, 0)[1] == "Update 4 available (1 Feb 2024) · you have none"
+    assert up.describe(up.Latest("X", 0, "2023-01-01"), 0)[:2] == ("none released", "No updates released")
+    assert up.describe(None, 0)[:2] == ("unknown", "Not in the update list")
+
+
+def test_check_game_updates_fills_the_update_column(windows, tmp_path):
+    from romtools import scanner as sc
+    from romtools.gui.verifier import C_NOTE, C_UPDATE
+    v = windows["verifier"]
+    v.model.clear()
+
+    def row(name, kind, contents):
+        it = sc.Item("switch", tmp_path / name, "package")
+        pkg = {"platform": "switch", "base_id": "0100ABCD00010000", "kind": kind, "contents": contents}
+        r = sc.Result(it, sc.IDENTIFIED, note="Some Game", chd_info={"package": pkg})
+        v.model.add(r)
+        return r
+    game = row("game.nsp", "Game", [{"kind": "Game", "version": 0}])
+    upd = row("upd.nsp", "Update", [{"kind": "Update", "version": 3 * 65536, "display_version": "1.5.0"}])
+    dlc = row("dlc.nsp", "DLC", [{"kind": "DLC", "version": 0}])
+    db = {"0100abcd00010000": {"0": "2023-01-01", str(4 * 65536): "2024-02-01"}}
+    v._show_updates([game, upd, dlc], db)
+    text = lambda r, c: v.model.data(v.model.index(v.model.rows.index(r), c))
+    assert text(game, C_UPDATE) == text(upd, C_UPDATE) == "Update 4 available (1 Feb 2024) · you have 3"
+    assert text(dlc, C_UPDATE) == "" and "⟶" not in text(game, C_NOTE)
+    assert not v.update_chip.isHidden() and v.update_chip.text() == "Newer update: 1"
+    assert v.banner.state == "warn" and "1 has a newer update" in v.banner.text.text()
+    v.banner.button.click()                                      # Show Them
+    assert v.proxy.only_newer_update and v.proxy.rowCount() == 2
+    v.update_chip.setChecked(False)
+    assert v.proxy.rowCount() == 3
+    v.model.clear()

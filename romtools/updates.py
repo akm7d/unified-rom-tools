@@ -62,5 +62,39 @@ def switch_latest(base_id: str, db: dict) -> Latest | None:
     return Latest(base_id.upper(), int(v), vers[v])
 
 
+UPDATE_STEP = 65536      # a Switch update's version goes up by this much each time: v262144 is update 4
+
+CURRENT, NEWER, NONE_RELEASED, UNKNOWN = "current", "newer", "none released", "unknown"
+
+
+def _when(date: str) -> str:
+    """"2024-02-01" -> "1 Feb 2024" (as it was if it isn't a date)."""
+    import datetime
+    try:
+        d = datetime.date.fromisoformat(date)
+    except (TypeError, ValueError):
+        return date or "date unknown"
+    return f"{d.day} {d.strftime('%b')} {d.year}"
+
+
+def describe(latest: Latest | None, mine: int, mine_display: str = "") -> tuple[str, str, str]:
+    """(state, short text for the Update column, longer text for its tooltip). ``mine``: the raw version of the newest
+    update you have (0 = none); ``mine_display``: its version as the game shows it ("1.6.0")."""
+    src = "From the public Switch title list (github.com/blawar/titledb), checked at most once a day."
+    if latest is None:
+        return UNKNOWN, "Not in the update list", "This game isn't in the title list, so it can't be compared.\n" + src
+    newest, have = latest.version // UPDATE_STEP, mine // UPDATE_STEP
+    when = _when(latest.date)
+    yours = f"update {have}" + (f" ({mine_display})" if mine_display else "") if mine else "none"
+    if newest == 0:
+        return NONE_RELEASED, "No updates released", "No update has been released for this game.\n" + src
+    if mine >= latest.version:
+        return CURRENT, f"Up to date (update {newest}, {when})", \
+            f"You have the newest update: update {newest}" + (f" ({mine_display})" if mine_display else "") + \
+            f", released {when}.\n" + src
+    return NEWER, f"Update {newest} available ({when}) · you have {'none' if not mine else have}", \
+        f"A newer update is out: update {newest}, released {when}. You have {yours}.\n" + src
+
+
 def ps4_patch_page(title_id: str) -> str:
     return PS4_PATCH_PAGE.format(title_id=title_id)

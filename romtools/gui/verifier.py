@@ -24,8 +24,18 @@ from .common import (STATUS_COLORS, STATUS_HELP, LibraryLine, SystemList, Worker
 # statuses that need a look (the "Show Problems" filter)
 PROBLEMS = {sc.MISNAMED, sc.MISPLACED, sc.PARTIAL, sc.BAD, sc.UNKNOWN, sc.ATTENTION, sc.ERROR}
 
-COLS = ["Status", "Tag", "System", "File", "DAT game", "Size", "CHD type", "CRC32", "SHA-1", "Notes"]
-C_STATUS, C_TAG, C_SYSTEM, C_FILE, C_GAME, C_SIZE, C_MEDIA, C_CRC, C_SHA1, C_NOTE = range(len(COLS))
+COLS = ["Status", "Tag", "System", "File", "DAT game", "Size", "CHD type", "CRC32", "SHA-1", "Update", "Notes"]
+C_STATUS, C_TAG, C_SYSTEM, C_FILE, C_GAME, C_SIZE, C_MEDIA, C_CRC, C_SHA1, C_UPDATE, C_NOTE = range(len(COLS))
+NEWER_UPDATE = "#2f7fd1"
+
+
+def update_info(r: sc.Result) -> dict | None:
+    """The result of Check Game Updates for this row: games and their updates (not DLC, which has its own)."""
+    u = (r.chd_info or {}).get("update")
+    if not isinstance(u, dict):                 # (before 1.18 it was a note)
+        return None
+    kind = ((r.chd_info or {}).get("package") or {}).get("kind", "")
+    return None if kind.startswith("DLC") else u
 WRONG_MEDIA = "#d49a1b"
 
 
@@ -124,14 +134,19 @@ class ResultsModel(QAbstractTableModel):
                 return h.crc if h else (f"{len(r.entries)} tracks" if r.entries else "")
             if c == C_SHA1:
                 return h.sha1 if h else ""
+            if c == C_UPDATE:
+                u = update_info(r)
+                return u["text"] if u else ""
             if c == C_NOTE:
-                return r.note + ("  (cached)" if r.cached else "")
+                return r.note.split("  ⟶ ")[0] + ("  (cached)" if r.cached else "")
         elif role == Qt.ItemDataRole.ForegroundRole and c == C_STATUS:
             return QColor(STATUS_COLORS.get(r.status, "#888"))
         elif role == Qt.ItemDataRole.ForegroundRole and c == C_TAG:
             return QColor(STATUS_COLORS[sc.MODIFIED])
         elif role == Qt.ItemDataRole.ForegroundRole and c == C_MEDIA and r.media_wrong:
             return QColor(WRONG_MEDIA)
+        elif role == Qt.ItemDataRole.ForegroundRole and c == C_UPDATE and (update_info(r) or {}).get("state") == "newer":
+            return QColor(NEWER_UPDATE)
         elif role == Qt.ItemDataRole.FontRole and c == C_STATUS:
             from PySide6.QtGui import QFont
             f = QFont()
@@ -153,7 +168,9 @@ class ResultsModel(QAbstractTableModel):
             if c == C_FILE:
                 return str(r.item.path) + (f"\ninside the archive: {r.item.member}" if r.item.member else "")
             if c == C_NOTE:
-                return r.note
+                return r.note.split("  ⟶ ")[0]
+            if c == C_UPDATE and update_info(r):
+                return update_info(r)["tip"]
             if c == C_MEDIA and r.media is not None:
                 m = r.media
                 return m.reason + (f"\n{'Fixable' if m.fixable else 'Not auto-fixable'}: {m.fix_note}"
@@ -195,11 +212,14 @@ class FilterProxy(QSortFilterProxyModel):
         self.statuses: set[str] = set(sc.STATUS_ORDER)
         self.text = ""
         self.only_wrong_media = False
+        self.only_newer_update = False
         self.setSortRole(Qt.ItemDataRole.UserRole)
 
-    def set(self, statuses=None, text=None, only_wrong_media=None):
+    def set(self, statuses=None, text=None, only_wrong_media=None, only_newer_update=None):
         if only_wrong_media is not None:
             self.only_wrong_media = only_wrong_media
+        if only_newer_update is not None:
+            self.only_newer_update = only_newer_update
         if statuses is not None:
             self.statuses = statuses
         if text is not None:
@@ -209,6 +229,8 @@ class FilterProxy(QSortFilterProxyModel):
     def filterAcceptsRow(self, row, parent):
         r = self.sourceModel().rows[row]
         if self.only_wrong_media and not r.media_wrong:
+            return False
+        if self.only_newer_update and (update_info(r) or {}).get("state") != "newer":
             return False
         if r.status not in self.statuses:
             return False
@@ -342,7 +364,7 @@ class VerifierWindow(QMainWindow):
         hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         hh.setStretchLastSection(True)
         for c, w in ((C_STATUS, 110), (C_TAG, 100), (C_SYSTEM, 90), (C_FILE, 340), (C_GAME, 300), (C_SIZE, 80), (C_MEDIA, 150),
-                     (C_CRC, 80), (C_SHA1, 120)):
+                     (C_CRC, 80), (C_SHA1, 120), (C_UPDATE, 260)):
             self.table.setColumnWidth(c, w)
         self.table.selectionModel().currentRowChanged.connect(self._show_detail)
 
@@ -370,6 +392,15 @@ class VerifierWindow(QMainWindow):
         self.media_chip.toggled.connect(lambda on: self.proxy.set(only_wrong_media=on))
         chiprow.addSpacing(12)
         chiprow.addWidget(self.media_chip)
+        self.update_chip = QToolButton()                # after Check Game Updates found newer ones
+        self.update_chip.setCheckable(True)
+        self.update_chip.setIcon(_dot(NEWER_UPDATE))
+        self.update_chip.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.update_chip.setToolTip("Switch games with a newer update than the one you have (Library Checks → Check "
+                                    "Game Updates).\nClick to show only these.")
+        self.update_chip.toggled.connect(lambda on: self.proxy.set(only_newer_update=on))
+        self.update_chip.setVisible(False)
+        chiprow.addWidget(self.update_chip)
         chiprow.addStretch(1)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Filter by name, game, system…")
@@ -518,6 +549,8 @@ class VerifierWindow(QMainWindow):
             self.systems.remember()
         if items is None:
             self.model.clear()
+            self.update_chip.setChecked(False)          # a new list: no game-update results yet
+            self.update_chip.setVisible(False)
         else:
             self.model.remove_paths({it.path for it in items})
         self.targets = targets
@@ -1067,7 +1100,9 @@ class VerifierWindow(QMainWindow):
             return
         from .. import updates as up
         self.act_updates.setEnabled(False)
-        self.statusBar().showMessage("Getting the Switch title database (once a day, ~1.7 MB)…")
+        self.statusBar().showMessage("Getting the Switch title list (once a day, ~1.7 MB)…", 5000)
+        self.banner.clear()
+        self._upd_started = time.monotonic()
         w = Worker(lambda _w: up.switch_versions(), parent=self)
         w.done.connect(lambda db: self._show_updates(sw, db))
         w.failed.connect(lambda e: (self.act_updates.setEnabled(True),
@@ -1078,32 +1113,36 @@ class VerifierWindow(QMainWindow):
     def _show_updates(self, rows: list[sc.Result], db: dict):
         from .. import updates as up
         self.act_updates.setEnabled(True)
-        have: dict[str, int] = {}          # base id -> newest update version you have
+        have: dict[str, tuple[int, str]] = {}      # base id -> (newest update you have, as the game shows it)
         for r in rows:
             p = r.chd_info["package"]
             for c in p.get("contents", []):
-                if c["kind"] == "Update":
-                    have[p["base_id"]] = max(have.get(p["base_id"], 0), c["version"])
-        newer = 0
+                if c["kind"] == "Update" and c["version"] >= have.get(p["base_id"], (0, ""))[0]:
+                    have[p["base_id"]] = (c["version"], c.get("display_version", ""))
+        newer: set[str] = set()
         for r in rows:
             p = r.chd_info["package"]
-            latest = up.switch_latest(p["base_id"], db)
-            mine = have.get(p["base_id"], 0)
-            if latest is None:
-                msg = "no update information for this title"
-            elif latest.version > mine:
-                msg = (f"⬆ update v{latest.version} ({latest.date}) available - you have "
-                       f"{'v' + str(mine) if mine else 'no update'}")
-                newer += 1
-            else:
-                msg = f"✔ newest update (v{latest.version}, {latest.date})"
-            r.chd_info["update"] = msg
-            r.note = r.note.split("  ⟶ ")[0] + "  ⟶ " + msg
+            mine, disp = have.get(p["base_id"], (0, ""))
+            state, text, tip = up.describe(up.switch_latest(p["base_id"], db), mine, disp)
+            r.chd_info["update"] = {"state": state, "text": text, "tip": tip}
+            r.note = r.note.split("  ⟶ ")[0]
+            if state == up.NEWER:
+                newer.add(p["base_id"])
         self.model.dataChanged.emit(self.model.index(0, 0),
                                     self.model.index(len(self.model.rows) - 1, len(COLS) - 1))
         games = len({r.chd_info["package"]["base_id"] for r in rows})
-        self.statusBar().showMessage(f"Game updates: checked {games} Switch game(s); {newer} file(s) have a newer "
-                                     f"update available (see Notes).", 15000)
+        self.update_chip.setText(f"Newer update: {len(newer)}")
+        self.update_chip.setVisible(bool(newer))
+        if not newer:
+            self.update_chip.setChecked(False)
+        self.table.scrollTo(self.proxy.mapFromSource(self.model.index(self.model.rows.index(rows[0]), C_UPDATE)))
+        task_finished(self, "Game updates", f"Checked {games} Switch game(s): " +
+                      (f"{len(newer)} {'has' if len(newer) == 1 else 'have'} a newer update." if newer else
+                       "all are up to date."),
+                      getattr(self, "_upd_started", time.monotonic()), banner=self.banner,
+                      details="See the Update column." if newer else "",
+                      action=("Show Them", lambda: self.update_chip.setChecked(True)) if newer else None,
+                      state="warn" if newer else "ok")
 
     def _recheck(self, res: list[sc.Result]):
         import dataclasses
@@ -1280,15 +1319,16 @@ class VerifierWindow(QMainWindow):
         with open(path, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["status", "system", "path", "dat_game", "dat", "track", "size", "crc32", "md5", "sha1",
-                        "dat_rom", "note", "chd_type", "tag"])
+                        "dat_rom", "note", "chd_type", "tag", "update"])
             for r in self.model.rows:
                 if not r.entries:
-                    w.writerow([r.status, r.item.system, _csv_path(r), r.game, r.dat, "", "", "", "", "", "", r.note,
-                                media_text(r), r.tag])
+                    w.writerow([r.status, r.item.system, _csv_path(r), r.game, r.dat, "", "", "", "", "", "", r.note.split("  ⟶ ")[0],
+                                media_text(r), r.tag, (update_info(r) or {}).get("text", "")])
                 for er in r.entries:
                     h = er.entry.full
                     w.writerow([r.status, r.item.system, _csv_path(r), r.game, r.dat, er.entry.name, h.size, h.crc,
-                                h.md5, h.sha1, er.rom or "", r.note, media_text(r), r.tag])
+                                h.md5, h.sha1, er.rom or "", r.note.split("  ⟶ ")[0], media_text(r), r.tag,
+                                (update_info(r) or {}).get("text", "")])
 
     def _export_txt(self, path: Path):
         by: dict[str, list[sc.Result]] = {}
