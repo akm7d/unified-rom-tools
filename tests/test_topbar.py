@@ -250,3 +250,30 @@ def test_verifier_starts_without_scanning(windows):
         QApplication.processEvents()
     assert v.worker is None and not v.model.rows and "Scan Library" in v.current.text()
     v.close()
+
+
+def test_every_task_ends_with_a_banner_even_a_quick_one(windows, monkeypatch):
+    import time
+    from romtools import compat
+    from romtools.gui import common
+    monkeypatch.setattr(compat, "play_done_sound", lambda: True)
+    v = windows["verifier"]
+    v.show()
+    assert v.banner.isHidden()
+    clicked = []
+    common.task_finished(v, "Scan", "Scan finished in 4 s.", time.monotonic() - 4, details="309 verified\n\n3 need a look.",
+                         action=("Show Problems", lambda: clicked.append(1)), banner=v.banner, state="warn")
+    assert v.banner.isVisible() and v.banner.state == "warn" and "Scan finished in 4 s." in v.banner.text.text()
+    assert "3 need a look." in v.banner.text.text() and "\n" not in v.banner.text.text()
+    v.banner.button.click()
+    assert clicked == [1] and getattr(v, "_finished_box", None) is None        # quick: no popup, just the banner
+    v._set_running(True)                                                         # the next task starts: it goes away
+    assert v.banner.isHidden()
+    v._set_running(False)
+    for state in ("ok", "stop"):
+        common.task_finished(v, "Scan", "Done.", time.monotonic(), banner=v.banner, state=state)
+        assert v.banner.state == state and v.banner.button.isHidden()
+    v.banner.clear()
+    assert v.banner.isHidden()
+    for w in (windows["renamer"].banner, windows["converter"].batch.banner, windows["converter"].space.banner):
+        assert w.isHidden()

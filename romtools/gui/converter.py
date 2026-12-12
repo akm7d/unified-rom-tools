@@ -18,7 +18,7 @@ from .. import __version__
 from .. import chdman_tool as ct
 from .. import converter as cv
 from ..config import get_config
-from .common import build_top_bar, startup_update_check, task_finished, Worker, human, make_app, restore_geometry, save_geometry
+from .common import build_top_bar, startup_update_check, task_finished, ResultBanner, Worker, human, make_app, restore_geometry, save_geometry
 
 STATUS_COLOR = {"Queued": "#7f8790", "Running": "#2f7fd1", "Done": "#2e9d53", "Failed": "#d1452f",
                 "Skipped": "#d49a1b", "Cancelled": "#8a6fc9"}
@@ -454,6 +454,8 @@ class BatchTab(QWidget):
         qw = QWidget()
         ql = QVBoxLayout(qw)
         ql.setContentsMargins(0, 0, 0, 0)
+        self.banner = ResultBanner()            # how the last queue run ended
+        ql.addWidget(self.banner)
         ql.addWidget(self.table, 1)
         ql.addLayout(qrow)
         right.addWidget(qw)
@@ -1058,6 +1060,8 @@ class BatchTab(QWidget):
             self.runner.stop()
 
     def _running(self, on: bool):
+        if on:
+            self.banner.clear()
         self.btn_start.setEnabled(not on)
         self.btn_stop.setEnabled(on)
         self.win.set_busy(on)
@@ -1085,9 +1089,11 @@ class BatchTab(QWidget):
         self.win.show_queue_progress(None, 0, 0, "", [])
         self.win.statusBar().showMessage(f"Queue finished in {fmt_dur(el)} — {what}")
         failed = counts.get("Failed", 0) + counts.get("Error", 0)
-        task_finished(self.win, "Task queue", f"Queue finished in {fmt_dur(el)}.", self.started,
-                      details=(what[:1].upper() + what[1:] + ".") if what else "",
-                      action=("Show Failed Jobs", lambda: self.win.tabs.setCurrentWidget(self)) if failed else None)
+        stopped = counts.get("Cancelled", 0) > 0
+        task_finished(self.win, "Task queue", f"Queue {'stopped after' if stopped else 'finished in'} {fmt_dur(el)}.",
+                      self.started, details=(what[:1].upper() + what[1:] + ".") if what else "",
+                      action=("Retry Failed", self.retry_failed) if failed else None,
+                      banner=self.banner, state="warn" if failed else "stop" if stopped else "ok")
         self.queue_finished.emit()
         if getattr(self, "_start_again", False):   # jobs were added (from ROM Storage Advisor) while this run was going
             self._start_again = False
@@ -1661,10 +1667,12 @@ class SpaceTab(QWidget):
         lay = QVBoxLayout(self)
         intro = QLabel("Every suggestion is lossless and verified before anything is replaced. Estimates come from "
                        "compressing samples of your actual files. Orange notes matter: e.g. Xenia can't play CHDs, "
-                       "and NSZ needs your keys. Tick what you want and press <b>Run ticked now</b>.")
+                       "and NSZ needs your keys. Tick what you want and press <b>Run Ticked Now</b>.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         lay.addLayout(top)
+        self.banner = ResultBanner()            # how the last analysis ended
+        lay.addWidget(self.banner)
         lay.addWidget(self.table, 1)
         lay.addLayout(opts)
         lay.addLayout(bottom)
@@ -1693,6 +1701,7 @@ class SpaceTab(QWidget):
         cfg["window_state"]["advisor_dir"] = str(root)
         cfg.save()
         self.go.setEnabled(False)
+        self.banner.clear()
         self.total.setText("Analysing (reads ~12 MB from each large file)…")
         from .. import advisor
 
@@ -1758,7 +1767,8 @@ class SpaceTab(QWidget):
         self.table.blockSignals(False)
         self._count_ticked()
         task_finished(self.win, "ROM Storage Advisor", "Analysis finished.", getattr(self, "started", time.monotonic()),
-                      details=self.total.text(),
+                      details=self.total.text() if suggestions else "Nothing to suggest: these files are already stored "
+                      "well.", banner=self.banner,
                       action=("Show Suggestions", lambda: self.win.tabs.setCurrentWidget(self)) if suggestions else None)
 
     def _ticked(self) -> list[tuple[object, list[Path]]]:

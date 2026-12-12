@@ -23,6 +23,9 @@ A simpler, shared layout for all three apps:
 - ROM Optimizer's *chdman (advanced)* tab is gone. Which chdman is used, its version and updating it (building it from
   MAME's source, or MAME's official chdman.exe on Windows) are in **Settings → chdman**. *Run a chdman command* is
   gone: Convert & Extract covers what it was used for.
+- **A result banner after every task**, however quick, across the top of the list: green when all is well, amber when
+  something needs a look (with *Show Problems*, *Rename Now…* or *Retry Failed*), grey when you pressed Stop. It stays
+  until you close it or start the next task.
 - **When a long task ends** (over a minute: scans, previews, package checks, renames, conversion queues, ROM Storage
   Advisor), a short sound plays and a summary window shows what happened, with *Show Problems* where there are some.
   Both can be turned off in Settings → General.

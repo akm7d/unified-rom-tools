@@ -19,7 +19,7 @@ from ..cache import HashCache
 from ..config import get_config
 from ..datmanager import IndexCache
 from .common import (STATUS_COLORS, STATUS_HELP, LibraryLine, SystemList, Worker, build_top_bar, human, make_app,
-                     menu_button, restore_geometry, save_geometry, startup_update_check, task_finished)
+                     menu_button, restore_geometry, save_geometry, startup_update_check, task_finished, ResultBanner)
 
 # statuses that need a look (the "Show Problems" filter)
 PROBLEMS = {sc.MISNAMED, sc.MISPLACED, sc.PARTIAL, sc.BAD, sc.UNKNOWN, sc.ATTENTION, sc.ERROR}
@@ -381,6 +381,8 @@ class VerifierWindow(QMainWindow):
         center = QWidget()
         cl = QVBoxLayout(center)
         cl.setContentsMargins(0, 0, 0, 0)
+        self.banner = ResultBanner()            # how the last scan or check ended
+        cl.addWidget(self.banner)
         cl.addLayout(chiprow)
         cl.addWidget(self.table, 1)
 
@@ -653,6 +655,7 @@ class VerifierWindow(QMainWindow):
         self.act_fix.setEnabled(not on and any(r.media_wrong and r.media.fixable for r in self.model.rows))
         self.act_stop.setEnabled(on)
         if on:
+            self.banner.clear()
             self._counts_timer.start()
             self.progress.setRange(0, 0)
         else:
@@ -703,10 +706,12 @@ class VerifierWindow(QMainWindow):
                 counts[r.status] = counts.get(r.status, 0) + 1
             problems = sum(v for k, v in counts.items() if k in PROBLEMS)
             parts = ", ".join(f"{v} {k.lower()}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
-            task_finished(self, kind, f"{kind} {'stopped' if cancelled else 'finished'} in {took}.",
+            task_finished(self, kind, f"{kind} {'stopped after' if cancelled else 'finished in'} {took}.",
                           self.started, details=(parts or "Nothing found.") +
-                          (f"\n\n{problems} need a look." if problems else "\n\nNo problems found."),
-                          action=("Show Problems", self.show_problems) if problems else None)
+                          (f"\n\n{problems} need a look." if problems else
+                           "\n\nThe rest weren't checked." if cancelled else "\n\nNo problems found."),
+                          action=("Show Problems", self.show_problems) if problems else None, banner=self.banner,
+                          state="stop" if cancelled else "warn" if problems else "ok")
         if not cancelled and self.scan_mode in (sc.QUICK, sc.FULL):
             QTimer.singleShot(0, self._offer_found_dats)
 
@@ -979,8 +984,11 @@ class VerifierWindow(QMainWindow):
                     (f", {n['unknown']} couldn't be judged" if n["unknown"] else "") +
                     (" - stopped" if self.worker.cancel.is_set() else ""))
             self.current.setText(text)
-            task_finished(self, "Package integrity", "Package integrity check finished.", started, details=text,
-                          action=("Show Problems", self.show_problems) if n["damaged"] else None)
+            stopped = self.worker.cancel.is_set()
+            task_finished(self, "Package integrity", "Package integrity check " + ("stopped." if stopped else
+                          "finished."), started, details=text.removeprefix("Integrity: ").removesuffix(" - stopped") + ".",
+                          action=("Show Problems", self.show_problems) if n["damaged"] else None, banner=self.banner,
+                          state="stop" if stopped else "warn" if n["damaged"] else "ok")
 
         self.worker = ScanWorker(job, parent=self)
         self.worker.result.connect(self.model.replace)
@@ -1244,7 +1252,9 @@ class VerifierWindow(QMainWindow):
         box = QMessageBox(QMessageBox.Icon.Information if ok == len(outcomes) else QMessageBox.Icon.Warning,
                           "CHD type fix", f"{ok} of {len(outcomes)} CHD(s) converted.", parent=self)
         box.setDetailedText(detail)
-        task_finished(self, "CHD type fix", "", self.started, popup=False)
+        task_finished(self, "CHD type fix", f"CHD type fix: {ok} of {len(outcomes)} converted.", self.started,
+                      details="Originals are in the trash." if ok and not kept else "", popup=False,
+                      banner=self.banner, state="ok" if ok == len(outcomes) else "warn")
         box.exec()
 
     # ------------------------------------------------------------------ export

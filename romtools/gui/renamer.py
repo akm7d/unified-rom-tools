@@ -19,7 +19,7 @@ from .. import scanner as sc
 from ..cache import HashCache
 from ..config import get_config
 from ..datmanager import IndexCache
-from .common import LibraryLine, SystemList, build_top_bar, menu_button, startup_update_check, task_finished, Worker, is_dark, make_app, restore_geometry, save_geometry
+from .common import LibraryLine, SystemList, build_top_bar, menu_button, startup_update_check, task_finished, ResultBanner, Worker, is_dark, make_app, restore_geometry, save_geometry
 
 C_ON, C_SYS, C_ACT, C_OLD, C_NEW, C_WHY, C_PROBLEM = range(7)
 SAME_NAME = "(same name)"
@@ -355,6 +355,8 @@ class RenamerWindow(QMainWindow):
         self.sections.setSizePolicy(self.sections.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Maximum)
         rl.addWidget(self.sections)
         rl.addWidget(self.order_note)
+        self.banner = ResultBanner()            # how the last scan or rename ended
+        rl.addWidget(self.banner)
         rl.addWidget(self.table, 1)
         rl.addLayout(bottom)
 
@@ -577,6 +579,8 @@ class RenamerWindow(QMainWindow):
         self.status.setText(msg)
 
     def _busy(self, on):
+        if on:
+            self.banner.clear()
         self.act_preview.setEnabled(not on)
         self.check_btn.setEnabled(not on)
         self.act_stop.setEnabled(on)
@@ -592,13 +596,25 @@ class RenamerWindow(QMainWindow):
         self.base_ops = ops
         self.ops = self._complete(ops)
         self._fill()
-        of = f"Preview of {self.preview_of}" if self.preview_of else "Preview"
+        of = f"Scan of {self.preview_of}" if self.preview_of else "Scan"
         self.status.setText(f"{of}: " + "  ·  ".join(notes) if notes else
                             f"{of} ready — nothing has been changed yet.")
         todo = sum(1 for o in self.ops if o.enabled and o.ok)
-        task_finished(self, "Scan Library for Renames", f"{of} ready: {todo} change(s) proposed." if todo else
-                      f"{of} ready: nothing to change.", self.started,
-                      details="Nothing has been changed yet. Check the list, then press Rename Now." if todo else "")
+        stopped = bool(self.worker and self.worker.cancel.is_set())
+        took = time.monotonic() - self.started
+        took = f"{took / 60:.1f} min" if took > 90 else f"{took:.0f} s"
+        what = "Scan" if not self.preview_of else f"Scan of {self.preview_of}"
+        if stopped:
+            summary, details = f"{what} stopped after {took}.", "The list shows only what was found until then."
+        elif todo:
+            summary = f"{what} finished in {took}: {todo} rename(s) proposed."
+            details = "Nothing has been changed yet. Check the list, then press Rename Now."
+        else:
+            summary = f"{what} finished in {took}: nothing to rename."
+            details = "  ·  ".join(notes) if notes else "Everything already has the right name."
+        task_finished(self, "Scan Library for Renames", summary, self.started, details=details, banner=self.banner,
+                      action=("Rename Now…", self.apply) if todo and not stopped else None,
+                      state="stop" if stopped else "ok")
 
     def _complete(self, ops: list[rn.Op]) -> list[rn.Op]:
         """The planned changes plus what follows from them: playlists, and folders that end up empty."""
@@ -741,7 +757,8 @@ class RenamerWindow(QMainWindow):
                                 + "\n".join(errors[:30]))
         self.status.setText(f"Renamed {done} item(s). Undo Renames can put them back (log: {jpath.name}).")
         task_finished(self, "Rename Now", f"Renamed {done} item(s)" + (f", {len(errors)} failed." if errors else "."),
-                      started, details="Undo Renames can put them back.", popup=not errors)
+                      started, details="Undo Renames can put them back.", popup=not errors, banner=self.banner,
+                      state="warn" if errors else "ok")
         self.ops = []
         self._fill()
 

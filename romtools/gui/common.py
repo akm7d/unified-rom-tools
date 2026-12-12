@@ -10,8 +10,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QThread, Signal
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QKeySequence, QPalette
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QSizePolicy,
-                               QStyleFactory, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QWidget)
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QSizePolicy,
+                               QStyle, QStyleFactory, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QWidget)
 
 from .. import scanner as sc
 from ..config import get_config
@@ -692,11 +692,78 @@ class SettingsWatcher(QObject):
 LONG_TASK = 60      # seconds: shorter tasks only update the window (you're probably still watching)
 
 
+class ResultBanner(QFrame):
+    """A strip across the top of a list saying how the last task ended: green (fine), amber (something needs a look,
+    with a button to it), grey (stopped). Stays until closed or the next task starts."""
+
+    COLORS = {   # state: (light background, border, text), (dark background, border, text)
+        "ok": (("#e6f4ea", "#2e9d53", "#1e6b38"), ("#17301f", "#2e9d53", "#9fdcb0")),
+        "warn": (("#fdf3e1", "#d49a1b", "#7a5408"), ("#3a2e14", "#d49a1b", "#f2cf86")),
+        "stop": (("#eef0f2", "#7f8790", "#3d4349"), ("#25292d", "#7f8790", "#c3c8cd")),
+    }
+    ICONS = {"ok": ("dialog-ok-apply", "✔"), "warn": ("dialog-warning", "⚠"), "stop": ("media-playback-stop", "■")}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("result-banner")
+        self.icon = QLabel()
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.TextFormat.RichText)
+        self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.button = QPushButton()
+        self.button.setVisible(False)
+        self._action = None
+        self.button.clicked.connect(lambda: self._action and self._action())
+        close = QToolButton()
+        close.setText("×")
+        close.setAutoRaise(True)
+        close.setToolTip("Close")
+        close.setAccessibleName("Close")
+        close.clicked.connect(self.clear)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 6, 6, 6)
+        lay.addWidget(self.icon)
+        lay.addWidget(self.text, 1)
+        lay.addWidget(self.button)
+        lay.addWidget(close)
+        self.state = ""
+        self.setVisible(False)
+
+    def show_result(self, state: str, summary: str, details: str = "", action=None) -> None:
+        """``action``: (button text, function) or None."""
+        import html as _html
+        self.state = state
+        bg, border, fg = self.COLORS[state][1 if is_dark() else 0]
+        self.setStyleSheet(f"QFrame#result-banner {{ background: {bg}; border: 1px solid {border}; border-radius: 6px; }}"
+                           f"QFrame#result-banner QLabel {{ color: {fg}; background: transparent; }}")
+        name, glyph = self.ICONS[state]
+        if QIcon.hasThemeIcon(name):                # the desktop's icon (KDE, GNOME …)
+            self.icon.setPixmap(QIcon.fromTheme(name).pixmap(20, 20))
+        else:                                       # no icon theme (Windows): a symbol in the banner's colour
+            self.icon.setText(f"<span style='font-size:15px'>{glyph}</span>")
+        # paragraphs become sentences on one line
+        parts = [" ".join(par.split()) for par in details.split("\n\n") if par.strip()]
+        rest = " ".join(p if p[-1] in ".!?…:" else p + "." for p in parts)
+        self.text.setText(f"<b>{_html.escape(summary)}</b>" + (f" {_html.escape(rest)}" if rest else ""))
+        self._action = action[1] if action else None
+        self.button.setText(action[0] if action else "")
+        self.button.setVisible(bool(action))
+        self.setVisible(True)
+
+    def clear(self) -> None:
+        self.state = ""
+        self.setVisible(False)
+
+
 def task_finished(win, title: str, summary: str, started: float, details: str = "", action=None,
-                  popup: bool = True) -> None:
-    """A task ended. The taskbar entry always asks for attention; a task that took over a minute also plays a sound
-    and shows a summary window (each can be turned off in Settings → General). ``action``: (button text, function),
-    e.g. ("Show Problems", …); ``popup``: False when the caller shows its own window."""
+                  popup: bool = True, banner: "ResultBanner | None" = None, state: str = "ok") -> None:
+    """A task ended. ``banner`` (if given) always shows the result; the taskbar entry asks for attention; a task that
+    took over a minute also plays a sound and shows a summary window (each can be turned off in Settings → General).
+    ``action``: (button text, function), e.g. ("Show Problems", …); ``state``: ok / warn / stop; ``popup``: False
+    when the caller shows its own window."""
+    if banner is not None:
+        banner.show_result(state, summary, details, action)
     QApplication.alert(win)
     if time.monotonic() - started < LONG_TASK:
         return
@@ -707,7 +774,8 @@ def task_finished(win, title: str, summary: str, started: float, details: str = 
             QApplication.beep()
     if not (popup and cfg["notify_popup"]):
         return
-    box = QMessageBox(QMessageBox.Icon.Information, title, summary, parent=win)
+    box = QMessageBox(QMessageBox.Icon.Warning if state == "warn" else QMessageBox.Icon.Information, title, summary,
+                      parent=win)
     if details:
         box.setInformativeText(details)
     box.addButton(QMessageBox.StandardButton.Ok)
