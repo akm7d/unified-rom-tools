@@ -615,23 +615,31 @@ class LibraryLine(QWidget):
     def __init__(self, win):
         super().__init__(win)
         self.win = win
-        lay = QHBoxLayout(self)
+        from PySide6.QtWidgets import QVBoxLayout
+        lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.label = QLabel()
-        self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.setSpacing(4)
+        self.label = QLabel()                   # the whole path, wrapped at its "/" when the panel is narrow
+        self.label.setWordWrap(True)
+        self.label.setTextFormat(Qt.TextFormat.RichText)
         btn = QPushButton("Change…")
         btn.setToolTip("Choose the library folder in Settings (used by all three apps)")
         btn.clicked.connect(self._change)
-        lay.addWidget(self.label, 1)
-        lay.addWidget(btn)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(btn)
+        lay.addWidget(self.label)
+        lay.addLayout(row)
         self._path = ""
         self.set_path(get_config()["library_root"] or "")
 
     def set_path(self, p: str) -> None:
+        import html as _html
         self._path = p
-        name = Path(p).name or p or "(none chosen)"
         missing = p and not Path(p).expanduser().is_dir()
-        self.label.setText(f"{name}" + (" <span style='color:#d1452f'>(not found)</span>" if missing else ""))
+        # an invisible break after each separator lets a long path wrap there instead of stretching the panel
+        shown = _html.escape(p).replace("/", "/\u200b").replace("\\", "\\\u200b") if p else "(none chosen)"
+        self.label.setText(shown + (" <span style='color:#d1452f'>(not found)</span>" if missing else ""))
         self.label.setToolTip(p + ("\nThis folder can't be found right now (a network share that isn't connected?)"
                                    if missing else ""))
 
