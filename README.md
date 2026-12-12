@@ -171,6 +171,12 @@ If two sections would rename the same file, the DAT name wins, then the package 
 - **Sort into system folders** (off by default): moves loose or misplaced ROMs into their system's folder, using the one
   you already have or making it. Tracks, playlists and saves go along; extensions the system doesn't use can be fixed,
   and folders left empty removed.
+- **Game folders (games of several files)** (off by default): a disc with track files (.cue + .bin, .gdi,
+  .ccd + .img + .sub, .mds + .mdf) gets a folder of its own; the discs of a multi-disc game share one, with an .m3u
+  playlist in disc order (an .m3u you already have is moved along and updated). Each part can be switched off, the
+  playlist can also go next to the discs without a folder, and folders can be named like the file inside
+  (`Game (USA).m3u/`) so ES-DE shows each as one game. Works on the names the other sections give; games of one file,
+  and games already in a folder of their own, stay as they are.
 - **Official names from DATs (No-Intro / Redump)**: renames verified-good ROMs to their exact DAT name (identified
   by hash, shares the Verifier's cache). By default it skips CHDs ROM Verifier hasn't checked yet; untick that to
   check them now, and choose whether they're unpacked in RAM or on the SSD.

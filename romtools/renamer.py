@@ -23,7 +23,7 @@ INVALID = re.compile(r'[/\x00]')
 # Characters that break Samba/Windows clients on a CIFS share
 CIFS_UNSAFE = re.compile(r'[\\:*?"<>|]')
 
-FILE, M3U_EDIT, RMDIR, CUE_EDIT = "rename", "m3u-edit", "rmdir", "cue-edit"
+FILE, M3U_EDIT, RMDIR, CUE_EDIT, M3U_NEW = "rename", "m3u-edit", "rmdir", "cue-edit", "m3u-new"
 EDITS = (M3U_EDIT, CUE_EDIT)        # changes a text file's contents (and maybe its name), undoably
 
 
@@ -32,7 +32,7 @@ class Op:
     src: Path
     dst: Path
     reason: str = ""
-    kind: str = FILE            # rename | m3u-edit | cue-edit | rmdir (an empty folder; src == dst)
+    kind: str = FILE            # rename | m3u-edit | cue-edit | m3u-new (a playlist made; src == dst) | rmdir
     new_text: str | None = None  # for m3u-edit / cue-edit
     raw: bytes | None = None    # … and as bytes, in the playlist's own encoding and line ends
     enabled: bool = True
@@ -232,6 +232,167 @@ def plan_sorting(results, root: Path, cfg, by_header: bool = True, fix_ext: bool
     if folders:
         notes.append(f"{folders} extracted game folder(s) are in another system's folder: not moved")
     return ops, notes
+
+
+# ---------------------------------------------------------------- a folder for each game of several files
+
+_DISC = re.compile(r"\s*\((?:Disc|Disk|CD|Side)\s*([^)]*)\)", re.I)
+_TRACK_PART = re.compile(r"\s*\(Track\s*\d+\)", re.I)
+COMPANIONS = {".ccd": (".img", ".sub"), ".mds": (".mdf",)}        # images the scan doesn't group by a sheet
+NO_PLAYLIST = (".zip", ".7z", ".rar")                              # emulators don't load these from an .m3u
+_EXTRAS = SIDECARS + (".m3u", ".txt", ".nfo", ".jpg", ".jpeg", ".png")
+
+
+@dataclass
+class FolderOptions:
+    tracks: bool = True         # a disc with track files (.cue + .bin, .gdi, .ccd + .img …) gets its own folder
+    discs: bool = True          # the discs of a multi-disc game share one folder
+    playlist: bool = True       # multi-disc games get an .m3u (an existing one is moved along and updated)
+    esde: bool = False          # folders named like the file inside ("Game (USA).m3u/"): ES-DE shows them as one game
+
+
+def _disc_key(stem: str):
+    m = _DISC.search(stem)
+    tag = (m.group(1) if m else "").strip()
+    num = re.match(r"\d+", tag)
+    return (0, int(num.group()), tag) if num else (1, 0, tag.lower())
+
+
+def _sibling(path: Path, ext: str) -> Path | None:
+    for e in (ext, ext.upper()):
+        c = path.with_suffix(e)
+        if c.is_file():
+            return c
+    return None
+
+
+def _playlist_refs(m3u: Path) -> set[Path]:
+    try:
+        text = textfile.read_text(m3u)
+    except OSError:
+        return set()
+    return {m3u.parent / ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")}
+
+
+def plan_game_folders(items, ops: list[Op], opts: FolderOptions, root: Path | None = None) -> tuple[list[Op], list[str]]:
+    """Put each game made of several files into a folder of its own: a disc with its tracks, the discs of a multi-disc
+    game (with an .m3u playlist). Works on the names the other changes give (DAT names, sorting), adding one folder
+    level; files that don't change otherwise get a move of their own. Single-file games are left as they are, and so
+    are games that already have a folder of their own."""
+    from .systems import guess_system
+    by_src = {o.src: o for o in ops if o.kind in (FILE, CUE_EDIT)}
+    final = lambda p: by_src[p].dst if p in by_src else p                       # noqa: E731
+    units = []                                  # (item, main file, the files that go with it)
+    for it in items:
+        if it.keep or it.member or it.kind in ("folder", "package"):
+            continue                            # BIOS folders, games inside archives, packages (own folders already)
+        main = it.path
+        if not main.is_file():
+            continue
+        parts = list(it.parts)
+        for ext in COMPANIONS.get(main.suffix.lower(), ()):
+            c = _sibling(main, ext)
+            if c and c not in parts:
+                parts.append(c)
+        if not all(lies_inside(x, main.parent) for x in parts):
+            continue                            # tracks somewhere else: left alone
+        units.append((it, main, parts))
+    skipped = {x for _it, _m, parts in units for x in parts}
+    units = [u for u in units if u[1] not in skipped]       # an .img that is a .ccd's: not a game of its own
+
+    groups: dict[tuple, list] = {}
+    for u in units:
+        f = final(u[1])
+        if _DISC.search(f.stem) and (opts.discs or opts.playlist):
+            base = _DISC.sub("", f.stem).strip()
+            key = ("discs", f.parent, base.lower())
+        else:
+            key = ("one", u[1])
+        groups.setdefault(key, []).append(u)
+    for key in [k for k, g in groups.items() if k[0] == "discs" and len(g) < 2]:   # only one disc here
+        lone = groups.pop(key)
+        groups[("one", lone[0][1])] = lone
+
+    out = list(ops)
+    notes: list[str] = []
+    made = 0
+
+    def move(path: Path, dst: Path, why: str, system: str):
+        op = by_src.get(path)
+        if op is None:
+            op = Op(path, dst, why, system=system, move=True)
+            by_src[path] = op
+            out.append(op)
+        else:
+            op.dst, op.move = dst, True
+            op.reason += " · " + why
+
+    def own_folder(parent: Path, files: set[Path]) -> bool:
+        """Is this already a folder of the game's own (nothing else in it, and not a system's or the library's)?"""
+        if parent == root or guess_system(parent.name):
+            return False
+        try:
+            others = [e for e in parent.iterdir() if not e.name.startswith(".") and e not in files]
+        except OSError:
+            return False
+        return all(e.is_file() and e.suffix.lower() in _EXTRAS for e in others)
+
+    for key, group in groups.items():
+        discs = key[0] == "discs"
+        group.sort(key=lambda u: _disc_key(final(u[1]).stem))
+        first = final(group[0][1])
+        if discs:
+            base = _DISC.sub("", first.stem).strip()
+            foldered = opts.discs
+        else:
+            if not group[0][2] or not opts.tracks:
+                continue                        # one file: no folder
+            base = _TRACK_PART.sub("", first.stem).strip()
+            foldered = True
+        sources = {u[1].parent for u in group}
+        files = {x for _it, m, parts in group for x in [m, *parts]}
+        playlist = discs and opts.playlist and not any(u[1].suffix.lower() in NO_PLAYLIST or
+                                                        u[0].kind == "cueset" and u[1].suffix.lower() not in (".cue", ".gdi")
+                                                        for u in group)
+        old_lists = [m for d in sources for m in sorted(d.glob("*.m3u")) if _playlist_refs(m) & files]
+        files |= set(old_lists)
+        here = first.parent
+        if foldered:
+            name = base + (".m3u" if opts.esde and playlist else first.suffix if opts.esde and not discs else "")
+            if not base or INVALID.search(name) or here.name.lower() == name.lower() or \
+                    len(sources) == 1 and here == group[0][1].parent and own_folder(here, files):
+                foldered = False                # already in a folder of its own
+            else:
+                here = here / name
+        sysid = group[0][0].system
+        why = "Game folder" if foldered else ""
+        if foldered:
+            for _it, main, parts in group:
+                f = final(main)
+                move(main, here / f.name, why, sysid)
+                for x in parts:
+                    rel = x.relative_to(main.parent)
+                    move(x, here / rel.parent / final(x).name, why, sysid)
+                for ext in SIDECARS:
+                    side = _sibling(main, ext)
+                    if side and side not in files:
+                        move(side, here / (f.stem + side.suffix), why, sysid)
+            made += 1
+        if not playlist:
+            continue
+        m3u = here / (base + ".m3u")
+        if old_lists:                           # it's moved and updated with the discs (add_playlist_ops)
+            if foldered:
+                move(old_lists[0], m3u, why, "")
+            continue
+        lines = [os.path.relpath(here / final(u[1]).name if foldered else final(u[1]), m3u.parent).replace(os.sep, "/")
+                 for u in group]
+        text = "".join(f"{ln}\n" for ln in lines)
+        out.append(Op(m3u, m3u, "Playlist for the discs of " + base, M3U_NEW, text, text.encode("utf-8"),
+                      system=sysid, move=foldered))
+    if made:
+        notes.append(f"{made} game(s) of several files get a folder of their own")
+    return out, notes
 
 
 def merge(ops: list[Op], sorting: list[Op]) -> list[Op]:
@@ -501,6 +662,15 @@ def validate(ops: list[Op]) -> list[Op]:
         if op.kind == RMDIR:            # whether it's empty by then is checked when applying
             op.problem = "" if op.src.is_dir() else "folder is gone"
             continue
+        if op.kind == M3U_NEW:
+            op.problem = "invalid name" if INVALID.search(op.dst.name) else \
+                "a file with this name is there already" if op.dst.exists() else ""
+            key = str(op.dst).lower()
+            if op.enabled and key in seen and seen[key] is not op:
+                op.problem = seen[key].problem = "two items would get this name"
+            if op.enabled:
+                seen[key] = op
+            continue
         name = op.dst.name
         if not name or name in (".", "..") or INVALID.search(name):
             op.problem = "invalid name"
@@ -692,6 +862,7 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
     todo = [op for op in validate(ops) if op.enabled and op.ok]
     files = [op for op in todo if op.kind == FILE]
     edits = [op for op in todo if op.kind in EDITS]
+    made = [op for op in todo if op.kind == M3U_NEW]
     dirs = sorted((op for op in todo if op.kind == RMDIR), key=lambda op: -len(op.src.parts))
     JOURNAL_DIR.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -705,6 +876,9 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
         new = op.raw if op.raw is not None else (op.new_text or "").encode("utf-8")
         entries.append(JournalEntry(op.kind, str(op.src), str(op.dst), textfile.decode(raw).text, op.new_text,
                                     base64.b64encode(raw).decode(), base64.b64encode(new).decode()))
+    for op in made:                                 # after the moves: the discs are where it says by then
+        entries.append(JournalEntry(M3U_NEW, str(op.src), str(op.dst), None, op.new_text, None,
+                                    base64.b64encode(op.raw if op.raw is not None else op.new_text.encode()).decode()))
     for op in dirs:                                 # last: the folders are empty by now
         entries.append(JournalEntry(RMDIR, str(op.src), str(op.dst)))
     _save_journal(jpath, meta, entries)  # written BEFORE touching anything
@@ -723,6 +897,14 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
                     if src.is_dir():                # something is (still) in it: it stays
                         continue
                     raise
+            elif e.kind == M3U_NEW:
+                missing = [l.strip() for l in (e.new_text or "").splitlines()
+                           if l.strip() and not l.startswith("#") and not (dst.parent / l.strip()).exists()]
+                if missing:           # a disc didn't get there: no playlist pointing at nothing
+                    raise OSError(f"playlist not made, missing {missing[0]}")
+                _make_parent(e, dst)
+                with open(dst, "xb") as f:          # never over a file that appeared meanwhile
+                    f.write(base64.b64decode(e.new_raw))
             elif e.kind == FILE:
                 if id(e) in skip:     # couldn't be moved aside (reported above): left as it was
                     continue
@@ -795,6 +977,11 @@ def undo(jpath: Path, cache=None) -> list[str]:
         try:
             if e.kind == RMDIR:
                 src.mkdir(parents=True, exist_ok=True)
+            elif e.kind == M3U_NEW:
+                if dst.exists():
+                    if dst.read_bytes() != base64.b64decode(e.new_raw):
+                        raise OSError("the playlist was changed since, so it's kept")
+                    dst.unlink()
             elif e.kind == FILE:
                 try:
                     _rename(Path(e.via) if e.via else dst, src)

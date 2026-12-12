@@ -34,6 +34,8 @@ def op_action(op) -> tuple[str, bool]:
         return f"Update playlist + move into {op.dst.parent.name}/", True
     if op.kind == rn.M3U_EDIT:
         return ("Update playlist" + (" + rename" if op.dst != op.src else "")), False
+    if op.kind == rn.M3U_NEW:
+        return "Create playlist" + (f" in {op.dst.parent.name}/" if op.move else ""), op.move
     if op.kind == rn.CUE_EDIT and op.move and op.dst.parent != op.src.parent:
         return f"Update cue sheet + move into {op.dst.parent.name}/", True
     if op.kind == rn.CUE_EDIT:
@@ -96,6 +98,7 @@ class HistoryDialog(QDialog):
             old = QTableWidgetItem(Path(e["src"]).name)
             new = QTableWidgetItem(Path(e["dst"]).name + ("  (playlist edited)" if e["kind"] == rn.M3U_EDIT else
                                                                "  (cue sheet edited)" if e["kind"] == rn.CUE_EDIT else
+                                                               "  (playlist created)" if e["kind"] == rn.M3U_NEW else
                                                                "  (empty folder removed)" if e["kind"] == rn.RMDIR else ""))
             if not e.get("done"):
                 for it in (old, new):
@@ -257,6 +260,34 @@ class RenamerWindow(QMainWindow):
         sl.addWidget(note)
         sl.addStretch(1)
 
+        sec_fold = QGroupBox("Game folders (games of several files)")
+        sec_fold.setCheckable(True)
+        sec_fold.setChecked(st.get("folders", False))
+        sec_fold.setToolTip("Puts each game made of several files into a folder of its own, named after the game. "
+                            "Works together with the other sections (official names, sorting). Games of one file, and "
+                            "games that already have a folder of their own, stay as they are.")
+        fl = QGridLayout(sec_fold)
+        self.f_tracks = QCheckBox("Discs with track files (.cue + .bin, .gdi, .ccd + .img + .sub, .mds + .mdf)")
+        self.f_tracks.setChecked(st.get("f_tracks", True))
+        self.f_discs = QCheckBox("Multi-disc games (Disc 1, Disc 2 …) in one folder")
+        self.f_discs.setChecked(st.get("f_discs", True))
+        self.f_m3u = QCheckBox("An .m3u playlist for multi-disc games")
+        self.f_m3u.setToolTip("Lists the discs in order, so emulators (RetroArch and others) can change discs and "
+                              "frontends show the game once. An .m3u you already have is moved along and updated "
+                              "instead. Without “in one folder” it goes next to the discs.")
+        self.f_m3u.setChecked(st.get("f_m3u", True))
+        self.f_esde = QCheckBox("Name folders like the file inside (“Game.m3u/”, “Game.cue/”) for ES-DE")
+        self.f_esde.setToolTip("ES-DE shows such a folder as one game and starts the file of the same name in it. "
+                               "Other frontends just see a folder.")
+        self.f_esde.setChecked(st.get("f_esde", False))
+        fl.addWidget(self.f_tracks, 0, 0)
+        fl.addWidget(self.f_discs, 1, 0)
+        fl.addWidget(self.f_m3u, 0, 1)
+        fl.addWidget(self.f_esde, 1, 1)
+        fnote = QLabel("<small>Saves and .sbi files go with their disc. Rename History can put everything back.</small>")
+        fnote.setWordWrap(True)
+        fl.addWidget(fnote, 2, 0, 1, 2)
+
         sec_rules = QGroupBox("Cleanup rules (any file)")
         sec_rules.setCheckable(True)
         sec_rules.setChecked(st.get("rules", False))
@@ -301,7 +332,8 @@ class RenamerWindow(QMainWindow):
         rg.addLayout(fr)
 
         self.sec_dat, self.sec_pkg, self.sec_sort, self.sec_rules = sec_dat, sec_pkg, sec_sort, sec_rules
-        for g in (sec_dat, sec_pkg, sec_sort, sec_rules):
+        self.sec_fold = sec_fold
+        for g in (sec_dat, sec_pkg, sec_sort, sec_rules, sec_fold):
             g.toggled.connect(lambda _on: self._sections_changed())
         self.sections = QWidget()
         secl = QGridLayout(self.sections)          # two by two: all four in a row would need a very wide window
@@ -310,11 +342,12 @@ class RenamerWindow(QMainWindow):
         secl.addWidget(sec_pkg, 0, 1)
         secl.addWidget(sec_sort, 1, 0)
         secl.addWidget(sec_rules, 1, 1)
+        secl.addWidget(sec_fold, 2, 0, 1, 2)
         secl.setColumnStretch(0, 1)
         secl.setColumnStretch(1, 1)
         self.order_note = QLabel("<small>One preview for all ticked sections. If two would rename the same file, the "
-                                 "DAT name wins, then the package name, then the cleanup rules. Sorting only decides the "
-                                 "folder.</small>")
+                                 "DAT name wins, then the package name, then the cleanup rules. Sorting and game folders "
+                                 "only decide the folder.</small>")
         self.order_note.setWordWrap(True)
 
         # ---- preview table
@@ -403,11 +436,13 @@ class RenamerWindow(QMainWindow):
             "s_empty": self.s_empty.isChecked(),
             "skip_uncached": self.skip_uncached.isChecked(), "p_rename": self.p_rename.isChecked(),
             "p_org": self.p_org.isChecked(), "p_multi": self.p_multi.isChecked(),
+            "folders": self.sec_fold.isChecked(), "f_tracks": self.f_tracks.isChecked(),
+            "f_discs": self.f_discs.isChecked(), "f_m3u": self.f_m3u.isChecked(), "f_esde": self.f_esde.isChecked(),
             "rule_boxes": {k: b.isChecked() for k, b in self._rule_boxes.items()}}
         self.cfg.save()
 
     def _sections_changed(self):
-        on = any(s.isChecked() for s in (self.sec_dat, self.sec_pkg, self.sec_sort, self.sec_rules))
+        on = any(s.isChecked() for s in (self.sec_dat, self.sec_pkg, self.sec_sort, self.sec_rules, self.sec_fold))
         self.act_preview.setEnabled(on and not (self.worker and self.worker.isRunning()))
         self._save_sections()
 
@@ -465,9 +500,12 @@ class RenamerWindow(QMainWindow):
             self.systems.remember()
         do_dat, do_pkg, do_rules = (self.sec_dat.isChecked(), self.sec_pkg.isChecked(), self.sec_rules.isChecked())
         do_sort, s_opts = self.sec_sort.isChecked(), (self.s_header.isChecked(), self.s_ext.isChecked())
-        if not (do_dat or do_pkg or do_rules or do_sort):
+        do_fold = self.sec_fold.isChecked()
+        f_opts = rn.FolderOptions(self.f_tracks.isChecked(), self.f_discs.isChecked(), self.f_m3u.isChecked(),
+                                  self.f_esde.isChecked())
+        if not (do_dat or do_pkg or do_rules or do_sort or do_fold):
             QMessageBox.information(self, "Preview", "Tick at least one section: official names, console packages, "
-                                                     "sorting or cleanup rules.")
+                                                     "sorting, game folders or cleanup rules.")
             return
         self._save_sections()
         do_empty = do_sort and self.s_empty.isChecked()
@@ -490,7 +528,8 @@ class RenamerWindow(QMainWindow):
 
             def picked(p: Path) -> bool:
                 return targets is None or any(p == t or t in p.parents for t in targets)
-            if do_dat or do_sort:
+            listed = []
+            if do_dat or do_sort or do_fold:
                 results, skipped, items = [], [], []
                 if targets is None:
                     listed, indexes = library.collect(cfg, root, systems, idxc, say)
@@ -499,7 +538,7 @@ class RenamerWindow(QMainWindow):
                 pkg_sys = {s for s in systems if (system_for(cfg, s) or None) and system_for(cfg, s).source == "package"}
                 nodat = sorted({it.system for it in listed if indexes.get(it.system) is None} - pkg_sys
                                - {library.OTHER})
-                for it in listed:
+                for it in listed if do_dat or do_sort else []:     # game folders go by names: nothing to check
                     if it.kind in ("folder", "package") and not do_sort:
                         continue
                     if indexes.get(it.system) is None and not do_sort and it.kind != "package":
@@ -529,7 +568,7 @@ class RenamerWindow(QMainWindow):
                         notes += snotes
                     if not do_dat:
                         nodat = []
-                if nodat:
+                if nodat and (do_dat or do_sort):
                     notes.append(f"No DAT for: {', '.join(nodat)} (Settings → DATs, or use the cleanup rules)")
                 if skipped:
                     notes.append(f"{len(skipped)} CHD(s) not checked yet were skipped (check them in ROM Verifier, "
@@ -565,6 +604,11 @@ class RenamerWindow(QMainWindow):
                                          w.cancel)
             # one change per file: DAT name, then package name, then cleanup rules (that's the order added above)
             merged = rn.merge(ops, sorting)
+            if do_fold and not w.cancel.is_set():
+                say("Looking for games of several files…")
+                merged, fnotes = rn.plan_game_folders([it for it in listed if picked(it.path)], merged, f_opts,
+                                                      root if targets is None else None)
+                notes += fnotes
             return merged, notes, tree
 
         self.worker = Worker(job, parent=self)
@@ -639,7 +683,8 @@ class RenamerWindow(QMainWindow):
             chk.setCheckState(Qt.CheckState.Checked if op.enabled else Qt.CheckState.Unchecked)
             self.table.setItem(r, C_ON, chk)
             action, moves = op_action(op)
-            for c, text in ((C_SYS, op.system or op.src.parent.name), (C_ACT, action), (C_OLD, op.src.name),
+            for c, text in ((C_SYS, op.system or op.src.parent.name), (C_ACT, action),
+                            (C_OLD, "(new)" if op.kind == rn.M3U_NEW else op.src.name),
                             (C_WHY, op.reason)):
                 it = QTableWidgetItem(text)
                 it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -662,7 +707,7 @@ class RenamerWindow(QMainWindow):
                 new.setText("(removed)")
                 new.setForeground(QColor("#888"))
                 new.setFlags(new.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            if op.kind in rn.EDITS:
+            if op.kind in rn.EDITS or op.kind == rn.M3U_NEW:
                 new.setFlags(new.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 new.setToolTip(("Cue sheet" if op.kind == rn.CUE_EDIT else "Playlist") + " contents:\n" + (op.new_text or ""))
             self.table.setItem(r, C_NEW, new)

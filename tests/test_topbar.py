@@ -552,3 +552,29 @@ def test_one_window_per_app(windows):
     again = instance.claim("renamer")                           # after it quits (even after a crash): free again
     assert again is not None and again.listener is not None
     again.close()
+
+
+def test_renamer_game_folders_section_previews_folders_and_a_playlist(windows, tmp_path):
+    from PySide6.QtWidgets import QApplication
+    import romtools.renamer as rn
+    from romtools.gui.renamer import C_ACT, C_OLD
+    r = windows["renamer"]
+    lib = tmp_path / "loose"
+    for d in (1, 2):
+        (lib).mkdir(exist_ok=True)
+        (lib / f"Fake Quest (USA) (Disc {d}).chd").write_bytes(b"x")
+    (lib / "Other Game (USA).chd").write_bytes(b"x")         # a shared folder, not the game's own
+    for sec in (r.sec_dat, r.sec_pkg, r.sec_sort, r.sec_rules):
+        sec.setChecked(False)
+    r.sec_fold.setChecked(True)
+    r.build_preview(targets=[lib])
+    r.worker.wait(20000)
+    for _ in range(20):
+        QApplication.processEvents()
+    kinds = sorted(o.kind for o in r.ops)
+    assert kinds == sorted([rn.FILE, rn.FILE, rn.M3U_NEW]), [(o.kind, o.dst) for o in r.ops]
+    row = next(i for i, o in enumerate(r.ops) if o.kind == rn.M3U_NEW)
+    assert r.table.item(row, C_OLD).text() == "(new)"
+    assert r.table.item(row, C_ACT).text() == "Create playlist in Fake Quest (USA)/"
+    assert r.cfg["window_state"]["renamer_sections"]["folders"] is True
+    r.sec_fold.setChecked(False)

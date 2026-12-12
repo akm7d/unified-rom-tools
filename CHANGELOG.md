@@ -12,6 +12,12 @@ patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after 
 - **One window per app.** Opening an app that's already open (from the app switcher at the top, the menu or a
   shortcut) brings its window to the front instead of opening a second one. Separate portable copies (with their own
   settings) stay separate.
+- **ROM Renamer → Game folders**: games of several files get a folder of their own. A disc with its tracks
+  (.cue + .bin, .gdi, .ccd + .img + .sub, .mds + .mdf), and multi-disc games (Disc 1, 2 …) together, with an .m3u
+  playlist in disc order (an existing playlist is moved along and updated rather than duplicated). Options: each kind on
+  or off, a playlist without a folder, and ES-DE folder names (`Game (USA).m3u/`). Saves and .sbi files go with
+  their disc. It combines with official names and sorting, and Rename History undoes all of it, removing the made
+  folders and playlists.
 
 ## 1.19.0
 - **Check Game Updates works offline**: it only uses the update list on this computer and never downloads during a check.
