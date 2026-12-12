@@ -422,7 +422,16 @@ class VerifierWindow(QMainWindow):
         self.systems.load(self.picker.path())
         self.scan_mode = ""
         self.last_stats: dict = {}
-        QTimer.singleShot(0, lambda: self.start_scan(mode=sc.REMEMBERED))
+        # nothing is scanned or shown until you ask (Scan library brings back remembered results in seconds)
+        self.current.setText(self._ready_text())
+
+    def _ready_text(self) -> str:
+        msg = "Ready — tick systems and press Scan library (F5). Results from earlier scans are reused, so it's quick."
+        from ..datmanager import oldest_check_days
+        days = oldest_check_days()
+        if days is not None and days >= 30:
+            msg += f" · Your DATs were last checked {days} days ago (Settings → DATs → Check for updates)."
+        return msg
 
     # ------------------------------------------------------------------ actions
     def _library_changed(self, path: str):

@@ -240,3 +240,13 @@ def test_show_problems_filters_the_list(windows):
     assert sc.VERIFIED not in PROBLEMS
     for b in v.chips.values():
         b.setChecked(True)
+
+
+def test_verifier_starts_without_scanning(windows):
+    from PySide6.QtWidgets import QApplication
+    from romtools.gui.verifier import VerifierWindow
+    v = VerifierWindow()
+    for _ in range(5):
+        QApplication.processEvents()
+    assert v.worker is None and not v.model.rows and "Scan library" in v.current.text()
+    v.close()

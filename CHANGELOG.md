@@ -15,6 +15,8 @@ A simpler, shared layout for all three apps:
   instead of in two places), Performance (including unpacking CHDs in RAM or on the SSD, formerly a box in the top
   bar), Conversion (ROM Optimizer's compression, hunk size, .iso detection, CPU threads), chdman and General (theme,
   update checks).
+- ROM Verifier no longer loads earlier results when it starts: the list stays empty until you press *Scan library*,
+  which brings remembered results back in seconds and checks only what's new or changed.
 - The library folder is shown on the left of ROM Verifier and Renamer and changed in Settings; a folder that can't be
   found (a network share that isn't connected) is marked.
 - ROM Optimizer's options panel only keeps what you choose per task (output, safety, jobs at once, PS4 updates).
