@@ -55,11 +55,12 @@ def main() -> int:
     if window.lightness() >= 128:
         print(f"The current scheme is light (window {window.name()}); switch the desktop to a dark scheme first.")
         return 1
-    data = {"source": scheme_name() or app.style().name(), "platform": app.platformName(),
+    # the scheme's own name isn't stored: it's a detail of the desktop it was captured on, and nothing reads it
+    data = {"source": "desktop colour scheme", "platform": app.platformName(),
             "captured": time.strftime("%Y-%m-%d"), "colours": colours}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    print(f"Captured '{data['source']}' ({window.name()} window, {pal.color(QPalette.ColorRole.Highlight).name()} "
+    print(f"Captured '{scheme_name() or app.style().name()}' ({window.name()} window, {pal.color(QPalette.ColorRole.Highlight).name()} "
           f"highlight) into {OUT}")
     return 0
 
