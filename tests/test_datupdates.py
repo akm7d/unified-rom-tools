@@ -90,7 +90,7 @@ def test_wii_u_dat_isnt_offered_for_download():
     """Redump catalogues Wii U discs but doesn't publish the DAT: asking for it only returns an error page."""
     from romtools.systems import BY_ID, UNVERIFIABLE_HINT
     wiiu = BY_ID["wiiu"]
-    assert wiiu.url == "" and "add the DAT yourself" in wiiu.label and "Add DAT file" in UNVERIFIABLE_HINT["wiiu"]
+    assert wiiu.url == "" and "add the DAT yourself" in wiiu.label and "Add DAT File" in UNVERIFIABLE_HINT["wiiu"]
     assert BY_ID["wii"].url.endswith("/datfile/wii/")          # the others still download
 
 

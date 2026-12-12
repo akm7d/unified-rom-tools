@@ -116,7 +116,7 @@ class SettingsDialog(QDialog):
         self._library_before = self.library.text().strip()
         self.library.setPlaceholderText("Folder with one sub-folder per system")
         form.addRow("Library folder:", _path_row(self.library, self, "Choose ROM library folder", True))
-        forget = QPushButton(QIcon.fromTheme("edit-clear-history"), "Forget all remembered scans…")
+        forget = QPushButton(QIcon.fromTheme("edit-clear-history"), "Forget All Remembered Scans…")
         forget.setToolTip("Deletes the stored hashes. The next scan will check every ROM again.")
         forget.clicked.connect(self._forget)
         form.addRow("Remembered scans:", forget)

@@ -199,11 +199,11 @@ def _middle(win):
 
 
 def test_buttons_say_what_they_do(windows):
-    assert _middle(windows["verifier"]) == ["Scan library", "Check files…", "Stop", "Library checks", "Fix CHD types…"]
-    assert _middle(windows["renamer"]) == ["Preview renames", "Preview files…", "Stop", "Rename now…", "Undo renames…"]
+    assert _middle(windows["verifier"]) == ["Scan Library", "Check Files…", "Stop", "Library Checks", "Fix CHD Types…"]
+    assert _middle(windows["renamer"]) == ["Scan Library for Renames", "Rename Specific Files…", "Stop", "Rename Now…", "Undo Renames…"]
     from romtools.gui.common import MainMenuButton
     menu = windows["verifier"].findChild(MainMenuButton).menu()
-    assert [a.text() for a in menu.actions()][0] == "Export report…"
+    assert [a.text() for a in menu.actions()][0] == "Export Report…"
     assert not windows["verifier"].act_fix.isEnabled()      # nothing to fix before a scan found something
 
 
@@ -219,10 +219,10 @@ def test_long_tasks_end_with_a_sound_and_a_summary(windows, monkeypatch):
     assert not sounds and getattr(win, "_finished_box", None) is None          # short: only the taskbar
     shown = []
     common.task_finished(win, "Scan", "Scan finished in 2.0 min.", time.monotonic() - 120, details="3 bad dump",
-                         action=("Show problems", lambda: shown.append(1)))
+                         action=("Show Problems", lambda: shown.append(1)))
     box = win._finished_box
     assert sounds == [1] and box.isVisible() and not box.isModal() and box.informativeText() == "3 bad dump"
-    next(b for b in box.buttons() if b.text() == "Show problems").click()
+    next(b for b in box.buttons() if b.text() == "Show Problems").click()
     assert shown == [1]
     win._finished_box = None
     cfg["notify_popup"] = cfg["notify_sound"] = False
@@ -248,5 +248,5 @@ def test_verifier_starts_without_scanning(windows):
     v = VerifierWindow()
     for _ in range(5):
         QApplication.processEvents()
-    assert v.worker is None and not v.model.rows and "Scan library" in v.current.text()
+    assert v.worker is None and not v.model.rows and "Scan Library" in v.current.text()
     v.close()

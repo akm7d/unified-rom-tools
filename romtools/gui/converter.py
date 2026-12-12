@@ -356,9 +356,9 @@ class BatchTab(QWidget):
         top = QHBoxLayout()
         top.addWidget(QLabel("<b>Task:</b>"))
         top.addWidget(self.preset, 1)
-        add_files = QPushButton(QIcon.fromTheme("list-add"), "Add files…")
+        add_files = QPushButton(QIcon.fromTheme("list-add"), "Add Files…")
         add_files.clicked.connect(self.add_files)
-        add_dir = QPushButton(QIcon.fromTheme("folder-new"), "Add folder…")
+        add_dir = QPushButton(QIcon.fromTheme("folder-new"), "Add Folder…")
         add_dir.clicked.connect(self.add_folder)
         top.addWidget(add_files)
         top.addWidget(add_dir)
@@ -383,16 +383,16 @@ class BatchTab(QWidget):
         self.table.currentCellChanged.connect(lambda r, *_: self._show_log(r))
         self.setAcceptDrops(True)
 
-        self.btn_start = QPushButton(QIcon.fromTheme("media-playback-start"), "Start queue")
+        self.btn_start = QPushButton(QIcon.fromTheme("media-playback-start"), "Start Queue")
         self.btn_start.clicked.connect(self.start)
         self.btn_stop = QPushButton(QIcon.fromTheme("media-playback-stop"), "Stop")
         self.btn_stop.setEnabled(False)
         self.btn_stop.clicked.connect(self.stop)
-        btn_remove = QPushButton(QIcon.fromTheme("list-remove"), "Remove selected")
+        btn_remove = QPushButton(QIcon.fromTheme("list-remove"), "Remove Selected")
         btn_remove.clicked.connect(self.remove_selected)
-        btn_clear = QPushButton(QIcon.fromTheme("edit-clear"), "Clear finished")
+        btn_clear = QPushButton(QIcon.fromTheme("edit-clear"), "Clear Finished")
         btn_clear.clicked.connect(self.clear_finished)
-        btn_retry = QPushButton(QIcon.fromTheme("view-refresh"), "Retry failed")
+        btn_retry = QPushButton(QIcon.fromTheme("view-refresh"), "Retry Failed")
         btn_retry.clicked.connect(self.retry_failed)
         self.summary = QLabel("Queue is empty — add files or a folder, or drop them here.")
         self.follow = QCheckBox("Follow running job")
@@ -427,7 +427,7 @@ class BatchTab(QWidget):
         b_save = QPushButton(QIcon.fromTheme("document-save"), "Save…")
         b_save.setToolTip("Save the selected job's summary and log to a text file")
         b_save.clicked.connect(self._save_log)
-        b_dir = QPushButton(QIcon.fromTheme("folder-open"), "Logs folder")
+        b_dir = QPushButton(QIcon.fromTheme("folder-open"), "Logs Folder")
         b_dir.setToolTip("Open the folder where failed jobs' full logs are kept automatically")
         b_dir.clicked.connect(self._open_logs)
         log_box = QWidget()
@@ -612,7 +612,7 @@ class BatchTab(QWidget):
                 "written file is read back; if anything doesn't match, the output is removed. That proves the files "
                 "are right, not that a game runs.<br>• It has been tested on a small number of packages so far."
                 "<br><br>Your packages are only read.")
-            go = box.addButton("I understand, continue", QMessageBox.ButtonRole.AcceptRole)
+            go = box.addButton("I Understand, Continue", QMessageBox.ButtonRole.AcceptRole)
             stop = box.addButton(QMessageBox.StandardButton.Cancel)
             box.setDefaultButton(stop)
             again = QCheckBox("Don't warn me again")
@@ -979,8 +979,8 @@ class BatchTab(QWidget):
                           ("output folder" if moved else "options") + " changed. Use the current options?",
                           parent=self)
         box.setInformativeText("\n".join(lines))
-        now = box.addButton("Use current options", QMessageBox.ButtonRole.AcceptRole)
-        keep = box.addButton("Keep as added", QMessageBox.ButtonRole.DestructiveRole)
+        now = box.addButton("Use Current Options", QMessageBox.ButtonRole.AcceptRole)
+        keep = box.addButton("Keep as Added", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(now)
         box.exec()
@@ -1087,7 +1087,7 @@ class BatchTab(QWidget):
         failed = counts.get("Failed", 0) + counts.get("Error", 0)
         task_finished(self.win, "Task queue", f"Queue finished in {fmt_dur(el)}.", self.started,
                       details=(what[:1].upper() + what[1:] + ".") if what else "",
-                      action=("Show failed jobs", lambda: self.win.tabs.setCurrentWidget(self)) if failed else None)
+                      action=("Show Failed Jobs", lambda: self.win.tabs.setCurrentWidget(self)) if failed else None)
         self.queue_finished.emit()
         if getattr(self, "_start_again", False):   # jobs were added (from ROM Storage Advisor) while this run was going
             self._start_again = False
@@ -1115,7 +1115,7 @@ class AutoMatchDialog(QDialog):
         self.search_dir = QLineEdit(cfg["window_state"].get("patch_search_dir") or cfg["library_root"])
         self.search_dir.setToolTip("Where your original ROMs are (searched 3 levels deep). Remembered scans from ROM "
                                    "Verifier make checksum matching instant.")
-        find = QPushButton(QIcon.fromTheme("edit-find"), "Find matches")
+        find = QPushButton(QIcon.fromTheme("edit-find"), "Find Matches")
         find.clicked.connect(self.find)
         self.table = QTableWidget(0, len(self.COLS))
         self.table.setHorizontalHeaderLabels(self.COLS)
@@ -1127,7 +1127,7 @@ class AutoMatchDialog(QDialog):
             self.table.setColumnWidth(c, wdt)
         self.status = QLabel("Pick the folder with your patches, then Find matches.")
         self.status.setWordWrap(True)
-        self.go = QPushButton(QIcon.fromTheme("document-save"), "Patch ticked")
+        self.go = QPushButton(QIcon.fromTheme("document-save"), "Patch Ticked")
         self.go.clicked.connect(self.run)
         self.go.setEnabled(False)
         self.bar = QProgressBar()
@@ -1321,7 +1321,7 @@ class PatchTab(QWidget):
         self.patches = QListWidget()
         self.patches.setToolTip("Applied top to bottom")
         self.patches.setMaximumHeight(110)
-        add_p = QPushButton(QIcon.fromTheme("list-add"), "Add patch…")
+        add_p = QPushButton(QIcon.fromTheme("list-add"), "Add Patch…")
         add_p.clicked.connect(self._add_patches)
         rm_p = QPushButton(QIcon.fromTheme("list-remove"), "Remove")
         rm_p.clicked.connect(lambda: (self.patches.takeItem(self.patches.currentRow()), self._changed()))
@@ -1360,12 +1360,12 @@ class PatchTab(QWidget):
 
         self.details = QTextBrowser()
         self.details.setPlaceholderText("Pick a ROM and a patch to see whether they belong together.")
-        self.apply_btn = QPushButton(QIcon.fromTheme("document-save"), "Create patched copy")
+        self.apply_btn = QPushButton(QIcon.fromTheme("document-save"), "Create Patched Copy")
         self.apply_btn.clicked.connect(self.apply)
         self.stop_btn = QPushButton(QIcon.fromTheme("media-playback-stop"), "Stop")
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(lambda: self.worker and self.worker.cancel.set())
-        self.auto_btn = QPushButton(QIcon.fromTheme("edit-find"), "Auto-match a folder of patches…")
+        self.auto_btn = QPushButton(QIcon.fromTheme("edit-find"), "Auto-match a Folder of Patches…")
         self.auto_btn.setToolTip("Finds the right ROM for every patch in a folder and patches them in one go")
         self.auto_btn.clicked.connect(lambda: AutoMatchDialog(self).exec())
         self.bar = QProgressBar()
@@ -1620,9 +1620,9 @@ class SpaceTab(QWidget):
         for c, wdt in ((0, 420), (1, 190), (2, 80), (3, 45), (4, 80), (5, 90), (6, 80), (7, 260)):
             self.table.setColumnWidth(c, wdt)
         self.table.itemChanged.connect(lambda *_: self._count_ticked())
-        expand = QPushButton("Expand all")
+        expand = QPushButton("Expand All")
         expand.clicked.connect(self.table.expandAll)
-        collapse = QPushButton("Collapse all")
+        collapse = QPushButton("Collapse All")
         collapse.clicked.connect(self.table.collapseAll)
         self.total = QLabel("Analyse a folder to see where space can be saved without losing anything.")
         self.total.setWordWrap(True)
@@ -1633,14 +1633,14 @@ class SpaceTab(QWidget):
                               "Trimming in place always replaces the file, after checking it can be untrimmed back.")
         self.trash.setChecked(bool(cfg["window_state"].get("advisor_trash", False)))
         self.trash.toggled.connect(self._save_trash)
-        self.run = QPushButton(QIcon.fromTheme("media-playback-start"), "Run ticked now")
+        self.run = QPushButton(QIcon.fromTheme("media-playback-start"), "Run Ticked Now")
         self.run.setToolTip("Convert the ticked files right here; each row shows its progress. Uses the Convert & Extract "
                             "options (codecs, jobs at once, output folder).")
         self.run.clicked.connect(self.run_now)
         self.stop_btn = QPushButton(QIcon.fromTheme("media-playback-stop"), "Stop")
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(lambda: self.win.batch.stop())
-        self.queue = QPushButton(QIcon.fromTheme("list-add"), "Add ticked to Convert && Extract")
+        self.queue = QPushButton(QIcon.fromTheme("list-add"), "Add Ticked to Convert && Extract")
         self.queue.setToolTip("Only add them to the Convert & Extract queue (to check options or run later)")
         for b in (self.run, self.queue):
             b.setEnabled(False)
@@ -1759,7 +1759,7 @@ class SpaceTab(QWidget):
         self._count_ticked()
         task_finished(self.win, "ROM Storage Advisor", "Analysis finished.", getattr(self, "started", time.monotonic()),
                       details=self.total.text(),
-                      action=("Show", lambda: self.win.tabs.setCurrentWidget(self)) if suggestions else None)
+                      action=("Show Suggestions", lambda: self.win.tabs.setCurrentWidget(self)) if suggestions else None)
 
     def _ticked(self) -> list[tuple[object, list[Path]]]:
         out = []

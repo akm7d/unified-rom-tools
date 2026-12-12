@@ -41,7 +41,7 @@ def _folder_menu(tree: QTreeWidget) -> None:
         p = it.data(0, Qt.ItemDataRole.UserRole + 1) if it else None
         if p:
             m = QMenu(tree)
-            m.addAction(QIcon.fromTheme("folder-open"), "Open containing folder",
+            m.addAction(QIcon.fromTheme("folder-open"), "Open Containing Folder",
                         lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
             m.exec(tree.viewport().mapToGlobal(pos))
     tree.customContextMenuRequested.connect(menu)
@@ -76,12 +76,12 @@ class DuplicatesDialog(QDialog):
         self.tree = _tree(["Game / copy", "Suggestion", "Status", "Size", "Folder"], [470, 150, 100, 90, 300])
         self.tree.itemChanged.connect(lambda *_: self._count())
         _folder_menu(self.tree)
-        self.b_spare = QPushButton("Tick spare identical copies")
+        self.b_spare = QPushButton("Tick Spare Identical Copies")
         self.b_spare.setToolTip("Ticks every copy with exactly the same data except the one marked Keep")
         self.b_spare.clicked.connect(self._tick_spare)
-        b_none = QPushButton("Untick all")
+        b_none = QPushButton("Untick All")
         b_none.clicked.connect(lambda: self._set_all(False))
-        self.b_trash = QPushButton(QIcon.fromTheme("user-trash"), "Move ticked to trash…")
+        self.b_trash = QPushButton(QIcon.fromTheme("user-trash"), "Move Ticked to Trash…")
         self.b_trash.clicked.connect(self._trash)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         bb.rejected.connect(self.reject)
@@ -267,7 +267,7 @@ class BiosDialog(QDialog):
         self.folders.setMaximumHeight(96)
         for f in folders:
             self.folders.addItem(str(f))
-        b_add = QPushButton(QIcon.fromTheme("list-add"), "Add folder…")
+        b_add = QPushButton(QIcon.fromTheme("list-add"), "Add Folder…")
         b_add.clicked.connect(self._add)
         b_del = QPushButton(QIcon.fromTheme("list-remove"), "Remove")
         b_del.clicked.connect(self._remove)

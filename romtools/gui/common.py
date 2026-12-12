@@ -388,9 +388,9 @@ def _offer(win, module: str, rel) -> bool:
     box.setInformativeText(how)
     if rel.notes:
         box.setDetailedText(rel.notes)
-    upd = box.addButton("Update now" if kind != "source" else "Open release page", QMessageBox.ButtonRole.AcceptRole)
+    upd = box.addButton("Update Now" if kind != "source" else "Open Release Page", QMessageBox.ButtonRole.AcceptRole)
     later = box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
-    skip = box.addButton("Skip this version", QMessageBox.ButtonRole.DestructiveRole)
+    skip = box.addButton("Skip This Version", QMessageBox.ButtonRole.DestructiveRole)
     box.setDefaultButton(upd)
     box.exec()
     clicked = box.clickedButton()
@@ -551,11 +551,11 @@ class MainMenuButton(QToolButton):
             menu.addAction(a)
         if extra:
             menu.addSeparator()
-        menu.addAction(QIcon.fromTheme("system-software-update"), "Check for updates now",
+        menu.addAction(QIcon.fromTheme("system-software-update"), "Check for Updates Now",
                        lambda: check_updates(win, module, True))
         menu.addSeparator()
         menu.addAction(QIcon.fromTheme("help-about"), f"About Unified Rom Tools {__version__}", lambda: _about(win))
-        menu.addAction(QIcon.fromTheme("help-contents"), "Credits (tools, libraries, databases)",
+        menu.addAction(QIcon.fromTheme("help-contents"), "Credits (Tools, Libraries, Databases)",
                        lambda: show_credits(win))
         self.setMenu(menu)
 
@@ -696,7 +696,7 @@ def task_finished(win, title: str, summary: str, started: float, details: str = 
                   popup: bool = True) -> None:
     """A task ended. The taskbar entry always asks for attention; a task that took over a minute also plays a sound
     and shows a summary window (each can be turned off in Settings → General). ``action``: (button text, function),
-    e.g. ("Show problems", …); ``popup``: False when the caller shows its own window."""
+    e.g. ("Show Problems", …); ``popup``: False when the caller shows its own window."""
     QApplication.alert(win)
     if time.monotonic() - started < LONG_TASK:
         return

@@ -47,13 +47,13 @@ class DatDialog(QDialog):
         hh.setSectionResizeMode(COL_INFO, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setColumnWidth(COL_SYSTEM, 330)
 
-        self.btn_dl = QPushButton(QIcon.fromTheme("download"), "Download selected")
-        self.btn_dl_all = QPushButton(QIcon.fromTheme("folder-download"), "Download all missing")
-        self.btn_update = QPushButton(QIcon.fromTheme("view-refresh"), "Check for updates…")
+        self.btn_dl = QPushButton(QIcon.fromTheme("download"), "Download Selected")
+        self.btn_dl_all = QPushButton(QIcon.fromTheme("folder-download"), "Download All Missing")
+        self.btn_update = QPushButton(QIcon.fromTheme("view-refresh"), "Check for Updates…")
         self.btn_update.setToolTip("Asks Redump and the No-Intro mirror whether your downloaded DATs are out of date and "
                                    "shows what changed. You choose which ones to replace. DATs you added yourself are "
                                    "left alone.")
-        self.btn_import = QPushButton(QIcon.fromTheme("document-import"), "Add DAT file…")
+        self.btn_import = QPushButton(QIcon.fromTheme("document-import"), "Add DAT File…")
         self.btn_clear = QPushButton(QIcon.fromTheme("edit-clear"), "Remove DATs")
         self.btn_dl.clicked.connect(lambda: self._download(self._selected_folders()))
         self.btn_dl_all.clicked.connect(lambda: self._download(self._missing()))
@@ -176,7 +176,7 @@ class DatDialog(QDialog):
                 no_public.append(f"{f} ({sysdef.name})")
         if no_public and (not targets or len(folders) == 1):
             QMessageBox.information(self, "Download DATs", "Redump doesn't offer the DAT for " + ", ".join(no_public) +
-                                    " for download. If you have it, add it with Add DAT file….")
+                                    " for download. If you have it, add it with Add DAT File….")
         if not targets:
             if not no_public:
                 QMessageBox.information(self, "Download DATs", "Select folders that have a system with a DAT chosen "

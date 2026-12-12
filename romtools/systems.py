@@ -205,5 +205,5 @@ UNVERIFIABLE_HINT = {
     "ps3": "PS3 folder (JB) dumps can't be compared with Redump's ISO hashes; only ISOs can.",
     "wiiu": "Wii U archives (.wua) and extracted games are identified from their own data, no DAT needed. Disc "
             "images (.wud, .iso) need Redump's Wii U DAT, which Redump doesn't offer for download: if you have it, "
-            "add it in Settings → DATs → Add DAT file.",
+            "add it in Settings → DATs → Add DAT File.",
 }

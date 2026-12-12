@@ -37,16 +37,16 @@ class ChdmanPage(QWidget):
         self.verdict = QLabel()
         self.verdict.setWordWrap(True)
 
-        check = QPushButton(QIcon.fromTheme("view-refresh"), "Check for updates")
+        check = QPushButton(QIcon.fromTheme("view-refresh"), "Check for Updates")
         check.clicked.connect(self.check)
-        self.pac_btn = QPushButton(QIcon.fromTheme("system-software-update"), "Update system package…")
+        self.pac_btn = QPushButton(QIcon.fromTheme("system-software-update"), "Update System Package…")
         self.pac_btn.setToolTip("Opens a terminal running: sudo pacman -Syu mame-tools")
         self.pac_btn.clicked.connect(self.pacman_update)
-        self.build_btn = QPushButton(QIcon.fromTheme("run-build"), "Build latest from official source…")
+        self.build_btn = QPushButton(QIcon.fromTheme("run-build"), "Build Latest from Official Source…")
         self.build_btn.setToolTip("Downloads MAME's official source for the latest release from GitHub and builds "
                                   "only the tools (no emulator). Installed for your user only.")
         self.build_btn.clicked.connect(self.build)
-        self.cancel_btn = QPushButton(QIcon.fromTheme("process-stop"), "Cancel build")
+        self.cancel_btn = QPushButton(QIcon.fromTheme("process-stop"), "Cancel Build")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(lambda: self.proc and self.proc.cancel())
         self.jobs = QSpinBox(minimum=1, maximum=os.cpu_count() or 16, value=max(1, (os.cpu_count() or 4) - 2))
@@ -84,10 +84,10 @@ class ChdmanPage(QWidget):
             for w in (self.jobs, self.in_ram):
                 w.setVisible(False)
             opts.itemAt(0).widget().setVisible(False)
-            self.build_btn.setText("Download latest official chdman.exe…")
+            self.build_btn.setText("Download Latest Official chdman.exe…")
             self.build_btn.setToolTip("Downloads MAME's official Windows release from GitHub, checks it against "
                                       "MAME's published SHA-256, and keeps only chdman.exe.")
-            self.cancel_btn.setText("Cancel download")
+            self.cancel_btn.setText("Cancel Download")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         head = QLabel("<b>chdman</b>")
