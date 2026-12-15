@@ -221,6 +221,34 @@ def _single_binaries(dest: Path, platform: str) -> None:
     (dest / "nstool-LICENSE.txt").write_text(TOOL_LICENSES["nstool"].format(v=pin["version"]) + nl)
 
 
+def _innoextract(dest: Path, platform: str) -> None:
+    """innoextract (GOG installers) from its official release archive, with the licenses of the libraries built in."""
+    pin = PINS["innoextract"]
+    src = download(pin[f"{platform}_url"], pin[f"{platform}_sha256"])
+    nl = "\r\n" if platform == "windows" else "\n"
+    head = (f"innoextract {pin['version']} (https://constexpr.org/innoextract/, github.com/dscharrer/innoextract), "
+            f"official release binary, unmodified. innoextract is licensed under the zlib license; the libraries "
+            f"built into it keep their own licenses, below.")
+    texts = []
+    if platform == "windows":
+        with zipfile.ZipFile(src) as zf:
+            (dest / "innoextract.exe").write_bytes(zf.read("innoextract.exe"))
+            texts = [(n.rsplit("/", 1)[-1], zf.read(n).decode("utf-8", "replace"))
+                     for n in sorted(zf.namelist()) if n.startswith("license/") and not n.endswith("/")]
+        exe = dest / "innoextract.exe"
+    else:
+        with tarfile.open(src) as tf:
+            base = f"innoextract-{pin['version']}-linux/"
+            (dest / "innoextract").write_bytes(tf.extractfile(base + "bin/amd64/innoextract").read())
+            texts = [(m.name.rsplit("/", 1)[-1], tf.extractfile(m).read().decode("utf-8", "replace"))
+                     for m in sorted(tf.getmembers(), key=lambda m: m.name)
+                     if m.name.startswith(base + "license/") and m.isfile()]
+        exe = dest / "innoextract"
+    exe.chmod(0o755)
+    body = [head, ""] + [f"==== {name} ====\n{text.strip()}\n" for name, text in texts]
+    (dest / "innoextract-LICENSE.txt").write_text(nl.join("\n".join(body).splitlines()) + nl, encoding="utf-8")
+
+
 def linux_tools(dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     built = linux_chdman()
@@ -243,6 +271,7 @@ def linux_tools(dest: Path) -> None:
     (dest / "xdelta3-LICENSE.txt").write_text(f"xdelta3 {xd['version']} (https://github.com/jmacd/xdelta), official "
                                               f"release binary, unmodified. Licensed under the Apache License 2.0.\n")
     _single_binaries(dest, "linux")
+    _innoextract(dest, "linux")
     sz = PINS["sevenzip_linux"]
     tarball = download(sz["url"], sz["sha256"])
     with tarfile.open(tarball) as tf:
@@ -254,7 +283,7 @@ def linux_tools(dest: Path) -> None:
 
 def source_tools() -> Path:
     """For running from the source checkout (install.sh launchers): put the same pinned, checksum-verified
-    nodtool, nsz, nstool and xdelta3 the builds bundle into <repo>/tools, where romtools.compat.find_tool looks.
+    nodtool, nsz, nstool, xdelta3 and innoextract the builds bundle into <repo>/tools, where romtools.compat.find_tool looks.
     chdman and 7-Zip are left to the system (and ROM Workshop's chdman choice), as before."""
     dest = ROOT / "tools"
     dest.mkdir(exist_ok=True)
@@ -264,6 +293,7 @@ def source_tools() -> Path:
         (dest / "xdelta3").write_bytes(tf.extractfile(member).read())
     (dest / "xdelta3").chmod(0o755)
     _single_binaries(dest, "linux")
+    _innoextract(dest, "linux")
     return dest
 
 
@@ -361,6 +391,7 @@ def windows_tools(dest: Path) -> None:
     (dest / "xdelta3-LICENSE.txt").write_text(f"xdelta3 {xd['version']} (https://github.com/jmacd/xdelta), official "
                                               f"release binary, unmodified. Licensed under the Apache License 2.0.\r\n")
     _single_binaries(dest, "windows")
+    _innoextract(dest, "windows")
     sz = PINS["sevenzip_windows"]
     inst = download(sz["url"], sz["sha256"])
     run([seven, "e", "-y", f"-o{dest}", inst, "7z.exe", "7z.dll", "License.txt"], stdout=subprocess.DEVNULL)
@@ -509,7 +540,7 @@ def main() -> int:
     if args.target == "tools":
         if sys.platform == "win32":
             raise SystemExit("`tools` is for a Linux source checkout; Windows builds bundle their tools")
-        step(f"Fetching nodtool, nsz, nstool and xdelta3 into {source_tools()}")
+        step(f"Fetching nodtool, nsz, nstool, xdelta3 and innoextract into {source_tools()}")
         return 0
     if args.target == "test-portable":
         test_portable()

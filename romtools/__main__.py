@@ -5,6 +5,7 @@ Which app starts is decided by --app, or else by the executable's name
 
     python -m romtools --app converter
     rom-verifier --selftest [report-file]
+    rom-verifier --gog-check <folder> [--checksums] [--json FILE]
 """
 
 from __future__ import annotations
@@ -216,6 +217,35 @@ def selftest(report: str | None) -> int:
             wua = "no zstd: Wii U archives are named after their file"
         return f"{wua}; PS4 PKG metadata, naming and checks; Switch reader {'with' if pk.switch_keys() else 'without'} keys"
 
+    def gog_installers():
+        """The signature reader and the parts of a GOG installer check that need nothing installed."""
+        import struct
+        from romtools import authenticode, gog
+        from romtools.compat import find_tool
+        pe = bytearray(0x200)
+        pe[:2] = b"MZ"
+        struct.pack_into("<I", pe, 0x3C, 0x80)
+        pe[0x80:0x84] = b"PE\0\0"
+        struct.pack_into("<H", pe, 0x80 + 24, 0x10B)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "setup_x_1.0_(1).exe"
+            f.write_bytes(bytes(pe))
+            assert authenticode.verify(f).state == authenticode.UNSIGNED, "unsigned program not recognised"
+            (inst,), _ = gog.find_installers(Path(d))
+            v = gog.check_version(inst, {"dl_installer": [{"os": "windows", "version": "1.0", "total_size": 0}]})
+            assert v.state == "current", v
+        tool = find_tool("innoextract")
+        from romtools.compat import FROZEN
+        if FROZEN and not tool:
+            raise RuntimeError("bundled innoextract missing")
+        if tool:
+            import subprocess
+            r = subprocess.run([tool, "--version"], capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+            if r.returncode != 0 or "innoextract" not in r.stdout:
+                raise RuntimeError(f"innoextract doesn't run ({tool}): {(r.stdout + r.stderr).strip()[:200]}")
+            return f"signature reader OK; {r.stdout.splitlines()[0]} at {tool}"
+        return "signature reader OK; innoextract: not installed (versions and checksums need it; the builds bundle it)"
+
     def theme():
         from romtools.gui.common import _captured_palette, current_theme, default_theme
         cap = _captured_palette()
@@ -258,6 +288,7 @@ def selftest(report: str | None) -> int:
         for label, fn in (("imports", imports), ("paths", paths), ("other apps", other_apps), ("chdman", chdman), ("7-Zip", sevenzip),
                           ("hashing", hashing), ("DAT parsing", dats), ("GUI", gui), ("theme", theme),
                           ("patching", patching), ("RVZ / NSZ / nstool tools", disc_tools), ("console packages", console_packages),
+                          ("GOG installers", gog_installers),
                           ("starting the apps", starting_apps)):
             check(label, fn)
     lines.append("RESULT " + ("OK" if ok else "FAILED"))
@@ -272,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
     if "--ping" in argv:                    # "does this program start?" (the self-test asks each of the three)
         return 0
+    if "--gog-check" in argv:              # GOG offline installers, on the command line
+        from romtools.gog import cli
+        return cli(argv[argv.index("--gog-check") + 1:])
     if "--selftest" in argv:
         i = argv.index("--selftest")
         report = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("-") else None

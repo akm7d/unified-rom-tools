@@ -15,6 +15,7 @@ one in the builds' `tools/` folder.
 | **nodtool** (nod) | GameCube / Wii RVZ, CISO, GCZ, WIA, WBFS: converting and verifying | [encounter/nod](https://github.com/encounter/nod) | Apache-2.0 or MIT |
 | **nsz** | Switch NSP / XCI ↔ NSZ / XCZ | [nicoboss/nsz](https://github.com/nicoboss/nsz) | MIT |
 | **nstool** | Switch RomFS / ExeFS extraction, applying updates | [jakcron/nstool](https://github.com/jakcron/nstool) | MIT |
+| **innoextract** | GOG installers: reading the product ID, testing the checksums | [constexpr.org/innoextract](https://constexpr.org/innoextract/) · [dscharrer/innoextract](https://github.com/dscharrer/innoextract) | zlib (+ Boost, liblzma, bzip2, zlib, libstdc++ runtime exception) |
 
 ## Libraries and runtimes in the builds
 
@@ -36,6 +37,8 @@ one in the builds' `tools/` folder.
 | **[libretro-database](https://github.com/libretro/libretro-database)** System.dat | known BIOS hashes (*BIOS files*, downloaded on first use) |
 | **[blawar/titledb](https://github.com/blawar/titledb)** | newest official Switch update versions (*Check game updates*) |
 | **[orbispatches.com](https://orbispatches.com)** | PS4 patch pages (opened in your browser, never scraped) |
+| **[gogdb.org](https://www.gogdb.org)** | GOG's current installer versions, builds, extras and DLC (*Check GOG installers*) |
+| **[GOG's store catalog](https://www.gog.com)** (catalog.gog.com) | finding the product of GOG's older installers, which carry no product ID (*Check GOG installers*) |
 | **[MAME releases on GitHub](https://github.com/mamedev/mame/releases)** | chdman version check and updates |
 | **GitHub Releases** | checking for and downloading new versions of Unified Rom Tools |
 
@@ -48,6 +51,7 @@ one in the builds' `tools/` folder.
 * **[PS4 Developer Wiki](https://www.psdevwiki.com/ps4/)**: the PS4 PKG and PARAM.SFO formats.
 * **[PS4PKGTool](https://github.com/pearlxcore/PS4PKGTool)** by pearlxcore: the ideas for PS4 package
   identification, renaming and update checks.
+* Microsoft's **Authenticode** specification: how a Windows program's digital signature is laid out and checked.
 * **[RomM](https://github.com/rommapp/romm)**, **ES-DE** and **Batocera**: the library folder layout.
 * **[ClrMamePro](https://mamedev.emulab.it/clrmamepro/)** / Logiqx: the DAT formats.
 

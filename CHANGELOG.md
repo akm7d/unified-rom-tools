@@ -3,6 +3,23 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.21.0
+- **ROM Verifier → Library Checks → Check GOG Installers…**: checks GOG offline installers in any folder. For each
+  game: GOG's current version or not (looked up on gogdb.org by the product ID inside the installer), missing or
+  cut-short `.bin` parts, the extras GOG offers that aren't in the folder (DLC extras once the DLC is yours; other DLC
+  as *if you own it*), and GOG's digital signature (valid and unchanged since GOG signed it, checked in Python).
+  *Test Checksums…* reads the installers through and compares every file with the checksums inside. Results show
+  worst first, with details per game and a gogdb.org link, and can be exported as text or JSON. Signature and
+  checksum results are remembered until a file changes: Test Checksums reads only installers not tested yet (or changed
+  since), and right-click → Test Checksums Again redoes the selected ones. GOG's **older installers** are understood
+  too: those without a product ID inside are found in GOG's catalog by name (and size), and RAR parts are recognised
+  and tested with 7-Zip. When GOG's download differs, the report says whether GOG has a **newer version** or a **newer
+  installer of the same version**, and extras of another size than GOG's are shown as differing. Both builds now
+  bundle **innoextract 1.9** (official release, signature checked) for the versions and checksums; from source,
+  `make tools` fetches it.
+- **Command line**: `rom-verifier --gog-check <folder> [--checksums] [--refresh] [--json FILE]` prints the same report
+  (exit code 1 when an installer is damaged, modified, incomplete or not GOG's).
+
 ## 1.20.0
 - **ROM Optimizer is now ROM Workshop.** It converts, compresses, trims, patches and fixes, so "Optimizer" undersold it.
   The program is `ROM Workshop.exe` / `rom-workshop`. The old names still start it: `ROM Optimizer.exe` /

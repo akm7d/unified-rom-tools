@@ -28,7 +28,8 @@ build either yourself, see [BUILDING.md](BUILDING.md).
 
 Adds `rom-verifier`, `rom-renamer` and `rom-workshop` (old names `rom-optimizer` and `rom-converter` still work) to `~/.local/bin` and to your app menu (Games / Utilities).
 Requirements (already present on this machine): `pyside6`, `mame-tools` (chdman), `7zip`. It also fetches the
-same pinned, checksum-verified `nodtool` (RVZ/CISO), `nsz` and `xdelta3` the builds bundle into `./tools`
+same pinned, checksum-verified `nodtool` (RVZ/CISO), `nsz`, `xdelta3` and `innoextract` (GOG installers) the builds
+bundle into `./tools`
 (`make tools` does just that step).
 
 ## ROM Verifier (read-only)
@@ -141,6 +142,33 @@ are checked with Redump's DAT, `.wux` can't be checked.
   carry, without extracting. Proves the data is as it was packed, not that a game runs.
 - **Duplicates**: identical copies, the same game with other data, and other versions; ticked copies go to the trash.
 - **Missing discs** of multi-disc games, and **BIOS files** against the libretro database's hashes.
+- **Check GOG installers**: a window of its own for GOG offline installers (`setup_*.exe` with its `-1.bin`, `-2.bin`
+  … parts), in any folder: a game's folder or one of game folders. For each game it says
+  - whether each installer is **GOG's current version**: the GOG product ID inside the installer (read with
+    `innoextract`) is looked up on **[gogdb.org](https://www.gogdb.org)**, which records every GOG download. GOG's
+    installers from before about 2015 carry no ID: they are found in GOG's own store catalog by the game's name inside
+    them, and taken as that game only when the size matches too. When GOG's download differs from yours, it says
+    whether GOG has a **newer version** of the game (a build published after GOG signed yours) or a **newer installer
+    of the same version** (GOG re-packed it), and an extra named like GOG's but of another size is shown as differing;
+  - whether a **part is missing** or cut short (GOG's older installers keep their data in RAR parts of another size;
+    those are recognised);
+  - which **extras** GOG offers (manual, soundtrack, artbook …) **aren't in the folder**. Extras of a DLC count once the
+    DLC is yours (its installer or one of its extras is there); other DLC are listed as *if you own it*, since only your
+    GOG account knows what you own;
+  - that each installer carries **GOG's valid digital signature** and is unchanged since GOG signed it (checked in
+    Python, no tools needed). The signer's certificate is not checked against a certificate authority;
+  - and, with **Test Checksums…**, that every file inside matches the checksum the installer carries
+    (`innoextract --test`; the RAR parts of older installers with 7-Zip, through temporary links in the cache folder,
+    never next to the installers; reads everything, about 10 seconds per GB over a network).
+
+  Statuses, worst first: *Damaged*, *Modified* (not signed by GOG, or changed since), *Incomplete*, *Not GOG*,
+  *Outdated*, *Missing extras*, *Unknown*, *OK*. gogdb.org's records are kept for a day; signature and checksum results
+  until a file changes. Nothing is changed or downloaded but those records. Without innoextract (`pacman -S innoextract`,
+  or Settings → Tools; the builds and `make tools` bring it) only signatures and parts are checked. gogdb.org sees which GOG
+  product IDs are looked up, and GOG's catalog (catalog.gog.com) the game names of older installers without an ID;
+  nothing else about your files. The same check runs on the command line:
+  `rom-verifier --gog-check <folder> [--checksums] [--json report.json]` (on Windows `ROM Verifier.exe` has no console:
+  use `--json` and read the file).
 
 ## The top bar and Settings (all three apps)
 

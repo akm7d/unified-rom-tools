@@ -1,6 +1,6 @@
 """romtools - Linux-native ROM verification and renaming tools."""
 
-__version__ = "1.20.0"
+__version__ = "1.21.0"
 APP_ORG = "romtools"
 
 from .compat import hide_console_windows as _hide, restore_environment as _restore  # noqa: E402

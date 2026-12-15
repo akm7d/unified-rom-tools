@@ -314,7 +314,10 @@ class VerifierWindow(QMainWindow):
                  lambda: self.check_integrity()),
                 ("Find Duplicates…", "Games stored more than once, in the list below", self.show_duplicates),
                 ("Find Missing Discs…", "Multi-disc games with discs missing, in the list below", self.show_missing_discs),
-                ("Check BIOS Files…", "Compares your BIOS files with known good hashes", self.show_bios)):
+                ("Check BIOS Files…", "Compares your BIOS files with known good hashes", self.show_bios),
+                ("Check GOG Installers…", "GOG offline installers: GOG's current version (gogdb.org), missing parts or "
+                 "extras, GOG's signature and, on request, the checksums inside. Any folder, not just the library.",
+                 self.show_gog)):
             a = QAction(text, self)
             a.setToolTip(tip)
             a.triggered.connect(func)
@@ -324,7 +327,7 @@ class VerifierWindow(QMainWindow):
         act_export.triggered.connect(self.export)
         self.checks_btn = menu_button(self, "Library Checks", "view-list-tree",
                                       "Checks across your whole library: damaged packages, duplicates, missing discs, "
-                                      "BIOS files and newer game updates", tools + [None, self.act_updates])
+                                      "BIOS files, GOG installers and newer game updates", tools + [None, self.act_updates])
         build_top_bar(self, "verifier", [self.scan_btn, self.check_btn, self.act_stop, self.checks_btn, self.act_fix],
                       menu_extra=[act_export])
 
@@ -1091,6 +1094,17 @@ class VerifierWindow(QMainWindow):
     def show_bios(self):
         from .collection import BiosDialog
         BiosDialog(self).exec()
+
+    def show_gog(self):
+        """A window of its own (not modal): checking installers can take a while, the Verifier stays usable."""
+        from .gog import GogDialog
+        if getattr(self, "_gog", None) is None:
+            self._gog = GogDialog(self)
+            self._gog.finished.connect(lambda _r: setattr(self, "_gog", None))
+            self._gog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._gog.show()
+        self._gog.raise_()
+        self._gog.activateWindow()
 
     # ------------------------------------------------------------------ game updates (Switch)
     def check_updates(self):

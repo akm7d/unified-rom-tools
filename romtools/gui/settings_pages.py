@@ -56,7 +56,9 @@ TOOLS = (("7z", "7-Zip", ("7z", "7zz", "7za"), [], "Reads zip, 7z and rar archiv
          ("nodtool", "nodtool", ("nodtool",), ["--version"], "GameCube and Wii images (RVZ, CISO, GCZ, WIA, WBFS)"),
          ("nsz", "nsz", ("nsz",), None, "Switch NSZ / XCZ: compressing and decompressing"),
          ("nstool", "nstool", ("nstool",), [], "Switch packages: unpacking RomFS / ExeFS"),
-         ("xdelta3", "xdelta3", ("xdelta3",), ["-V"], "xdelta patches"))
+         ("xdelta3", "xdelta3", ("xdelta3",), ["-V"], "xdelta patches"),
+         ("innoextract", "innoextract", ("innoextract",), ["--version"],
+          "GOG installers: product ID and checksums (Check GOG Installers)"))
 _VERSION = re.compile(r"\bv?(\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)")
 
 

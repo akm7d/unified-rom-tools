@@ -435,7 +435,7 @@ def test_tools_page_and_your_own_copy_of_a_tool(windows, tmp_path, monkeypatch):
     d = SettingsDialog(windows["verifier"], TOOLS)
     page = d._lazy[TOOLS]
     page.worker.wait(30000)
-    assert set(page.found) == {"7z", "nodtool", "nsz", "nstool", "xdelta3"}
+    assert set(page.found) == {"7z", "nodtool", "nsz", "nstool", "xdelta3", "innoextract"}
     page.edits["nodtool"].setText(str(mine))
     d.accept()
     assert get_config()["tool_paths"] == {"nodtool": str(mine)}
