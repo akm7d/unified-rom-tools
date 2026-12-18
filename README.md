@@ -143,30 +143,37 @@ are checked with Redump's DAT, `.wux` can't be checked.
 - **Duplicates**: identical copies, the same game with other data, and other versions; ticked copies go to the trash.
 - **Missing discs** of multi-disc games, and **BIOS files** against the libretro database's hashes.
 - **Check GOG installers**: a window of its own for GOG offline installers (`setup_*.exe` with its `-1.bin`, `-2.bin`
-  … parts), in any folder: a game's folder or one of game folders. For each game it says
+  … parts), in any folder: a game's folder or one of game folders. DLC and extras may be in folders inside the game's
+  folder, under any name; extras also unpacked. For each game it says
   - whether each installer is **GOG's current version**: the GOG product ID inside the installer (read with
     `innoextract`) is looked up on **[gogdb.org](https://www.gogdb.org)**, which records every GOG download. GOG's
     installers from before about 2015 carry no ID: they are found in GOG's own store catalog by the game's name inside
-    them, and taken as that game only when the size matches too. When GOG's download differs from yours, it says
+    them (or on gogdb.org, when GOG no longer sells the game), and taken as that game only when the size matches too,
+    or, for installers from before GOG signed them, when the whole name does. When GOG's download differs from yours, it
+    says
     whether GOG has a **newer version** of the game (a build published after GOG signed yours) or a **newer installer
-    of the same version** (GOG re-packed it), and an extra named like GOG's but of another size is shown as differing;
+    of the same version** (GOG re-packed it);
+    an edition GOG keeps next to its main download, with version numbers of its own, counts as current too;
   - whether a **part is missing** or cut short (GOG's older installers keep their data in RAR parts of another size;
     those are recognised);
   - which **extras** GOG offers (manual, soundtrack, artbook …) **aren't in the folder**. Extras of a DLC count once the
     DLC is yours (its installer or one of its extras is there); other DLC are listed as *if you own it*, since only your
-    GOG account knows what you own;
+    GOG account knows what you own. A DLC without a page on gogdb.org is mentioned by its product ID;
   - that each installer carries **GOG's valid digital signature** and is unchanged since GOG signed it (checked in
-    Python, no tools needed). The signer's certificate is not checked against a certificate authority;
-  - and, with **Test Checksums…**, that every file inside matches the checksum the installer carries
+    Python, no tools needed). The signer's certificate is not checked against a certificate authority.
+    GOG's installers from its first years (before about 2012) were never signed: they are recognised by the old Inno
+    Setup they were made with and marked *None (older GOG)*, as there is no signature to check;
+  - and, with **Test Checksums…**, that every file inside an installer, or a zip file of extras, matches the checksum it carries
     (`innoextract --test`; the RAR parts of older installers with 7-Zip, through temporary links in the cache folder,
     never next to the installers; reads everything, about 10 seconds per GB over a network).
 
-  Statuses, worst first: *Damaged*, *Modified* (not signed by GOG, or changed since), *Incomplete*, *Not GOG*,
+  Statuses, worst first: *Damaged*, *Modified* (changed since GOG signed it, or GOG's signature is missing),
+  *Incomplete*, *Not GOG*,
   *Outdated*, *Missing extras*, *Unknown*, *OK*. gogdb.org's records are kept for a day; signature and checksum results
   until a file changes. Nothing is changed or downloaded but those records. Without innoextract (`pacman -S innoextract`,
   or Settings → Tools; the builds and `make tools` bring it) only signatures and parts are checked. gogdb.org sees which GOG
-  product IDs are looked up, and GOG's catalog (catalog.gog.com) the game names of older installers without an ID;
-  nothing else about your files. The same check runs on the command line:
+  product IDs are looked up, and it and GOG's catalog (catalog.gog.com) the game names of older installers without an
+  ID; nothing else about your files. The same check runs on the command line:
   `rom-verifier --gog-check <folder> [--checksums] [--json report.json]` (on Windows `ROM Verifier.exe` has no console:
   use `--json` and read the file).
 
@@ -205,6 +212,22 @@ If two sections would rename the same file, the DAT name wins, then the package 
   playlist can also go next to the discs without a folder, and folders can be named like the file inside
   (`Game (USA).m3u/`) so ES-DE shows each as one game. Works on the names the other sections give; games of one file,
   and games already in a folder of their own, stay as they are.
+- **GOG games (offline installers)**: one scheme for an archive of them, in any folder (not part of the library scan).
+  *Preview GOG Games* shows every change, *Rename Now* makes them, *Rename History* undoes them:
+
+  ```
+  Game Title (2021) [v1.10] [GOG] {igdb-1234}/
+      setup_game_title_1.10_(56780).exe, …-1.bin      the game's installer, all languages
+      DLC/  Extras/  Patches/  Mods/                   only those that are needed
+  ```
+
+  GOG's own file names never change (versions are read from them). Which installer is the game, which a DLC and which
+  files are extras comes from GOG's records, as in *Check GOG Installers*; files that aren't GOG's extras are proposed for
+  *Extras* but not ticked. The version and the IGDB ID can be left out. Folders that already have such a name keep their
+  title, year and ID; when GOG or IGDB has the installer's edition under another name or ID (*Definitive Edition*, GOTY
+  …), the correction is listed but not ticked. The year is the edition's first release (GOG's GamesDB); the IGDB ID is looked up on Wikidata by
+  the game's GOG or Steam ID, without an account, and left out when several fit. Those sites see which GOG games are
+  looked up, nothing else. Folders with several games in them, or unknown ones, are left alone and listed in the status line.
 - **Official names from DATs (No-Intro / Redump)**: renames verified-good ROMs to their exact DAT name (identified
   by hash, shares the Verifier's cache). By default it skips CHDs ROM Verifier hasn't checked yet; untick that to
   check them now, and choose whether they're unpacked in RAM or on the SSD.

@@ -590,7 +590,7 @@ def plan_empty_folders(tree: FolderTree, ops: list[Op]) -> list[Op]:
         if d in gone:
             return gone[d]
         files, dirs = tree.inside.get(d, ({"?"}, set()))
-        left = [n for n in sorted(dirs) if not walk(d / n)]
+        left = [n for n in sorted(dirs) if not walk(d / n) and n not in leaving.get(d, ())]
         goes = not left and not files - leaving.get(d, set()) and d not in arriving and (
             d not in tree.scopes or d in tree.removable)
         gone[d] = goes
@@ -654,6 +654,12 @@ def add_playlist_ops(ops: list[Op]) -> list[Op]:
 
 # ---------------------------------------------------------------- validation
 
+def _exists_by_then(p: Path, ops: list[Op]) -> bool:
+    """Is this in a folder that one of the changes before it renames?"""
+    return any(op.enabled and op.kind == FILE and op.dst in p.parents and (op.src / p.relative_to(op.dst)).exists()
+               for op in ops)
+
+
 def validate(ops: list[Op]) -> list[Op]:
     srcs = {op.src for op in ops if op.enabled}
     seen: dict[str, Op] = {}
@@ -680,7 +686,7 @@ def validate(ops: list[Op]) -> list[Op]:
             op.problem = "name too long"
         elif op.kind == FILE and op.dst == op.src:
             op.problem = "unchanged"
-        elif not op.src.exists():
+        elif not op.src.exists() and not _exists_by_then(op.src, ops):
             op.problem = "source missing"
         else:
             # only the letter case changes: on Samba / Windows that "exists" already, it's the same file. In another
@@ -891,6 +897,9 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
         try:
             src, dst = Path(e.src), Path(e.dst)
             if e.kind == RMDIR:
+                if not src.is_dir():
+                    src = _where_now(src, entries)
+                    e.src = e.dst = str(src)
                 try:
                     os.rmdir(src)                   # refuses anything that isn't empty
                 except OSError:
@@ -943,6 +952,14 @@ def apply(ops: list[Op], cache=None, progress=None) -> tuple[Path, list[str]]:
         if progress:
             progress(i + 1, len(entries))
     return jpath, errors
+
+
+def _where_now(p: Path, entries: list[JournalEntry]) -> Path:
+    """Where a path is after the renames done so far: a folder above it may have got another name."""
+    for e in entries:
+        if e.kind == FILE and e.done and Path(e.src) in p.parents:
+            p = Path(e.dst) / p.relative_to(e.src)
+    return p
 
 
 def _make_parent(e: JournalEntry, dst: Path) -> None:

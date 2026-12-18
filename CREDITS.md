@@ -39,6 +39,8 @@ one in the builds' `tools/` folder.
 | **[orbispatches.com](https://orbispatches.com)** | PS4 patch pages (opened in your browser, never scraped) |
 | **[gogdb.org](https://www.gogdb.org)** | GOG's current installer versions, builds, extras and DLC (*Check GOG installers*) |
 | **[GOG's store catalog](https://www.gog.com)** (catalog.gog.com) | finding the product of GOG's older installers, which carry no product ID (*Check GOG installers*) |
+| **[GOG GamesDB](https://gamesdb.gog.com)** | a game's first release date (*ROM Renamer → GOG games*) |
+| **[Wikidata](https://www.wikidata.org)** (CC0) | the IGDB ID of a game, by its GOG or Steam ID (*ROM Renamer → GOG games*) |
 | **[MAME releases on GitHub](https://github.com/mamedev/mame/releases)** | chdman version check and updates |
 | **GitHub Releases** | checking for and downloading new versions of Unified Rom Tools |
 

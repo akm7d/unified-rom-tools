@@ -40,6 +40,10 @@ def op_action(op) -> tuple[str, bool]:
         return f"Update cue sheet + move into {op.dst.parent.name}/", True
     if op.kind == rn.CUE_EDIT:
         return ("Update cue sheet" + (" + rename" if op.dst != op.src else "")), False
+    if op.reason.startswith("Edition: ") and op.dst.parent == op.src.parent:
+        return "Correct the edition?", False
+    if op.reason.startswith("Game folder") and op.dst.parent == op.src.parent:
+        return "Rename game folder", False
     if not op.move or op.dst.parent == op.src.parent:
         return "Rename", False
     home = op.dst.parent
@@ -331,6 +335,49 @@ class RenamerWindow(QMainWindow):
         fr.addWidget(self.r_regex)
         rg.addLayout(fr)
 
+        sec_gog = QGroupBox("GOG games (offline installers, in a folder of their own: not part of the library scan)")
+        sec_gog.setToolTip("Gives an archive of GOG installers one naming and folder scheme. What is the game, its DLC or "
+                           "an extra comes from GOG's records (gogdb.org), as in ROM Verifier → Check GOG Installers. "
+                           "GOG's own file names never change: versions are read from them.")
+        self.g_folder = QLineEdit(self.cfg["window_state"].get("gog_folder", ""))
+        self.g_folder.setPlaceholderText("The folder that holds your GOG game folders")
+        g_browse = QPushButton(QIcon.fromTheme("folder-open"), "Browse…")
+        g_browse.clicked.connect(self._browse_gog)
+        self.g_preview = QPushButton(QIcon.fromTheme("document-preview"), "Preview GOG Games")
+        self.g_preview.setToolTip("Shows every change in the list below. Nothing changes until you press Rename Now, and "
+                                  "Rename History can put everything back. The first time takes a few seconds per game.")
+        self.g_preview.clicked.connect(self.preview_gog)
+        self.g_names = QCheckBox("Name folders “Title (Year) [GOG]”, with:")
+        self.g_names.setToolTip("Game Title (2021) [v1.10] [GOG] {igdb-1234}. A folder that has such a name already keeps "
+                                "its title, year and ID. The year is this edition's first release.")
+        self.g_version = QCheckBox("[version]")
+        self.g_version.setToolTip("From the installer's name, when it's one to read: no build strings")
+        self.g_igdb = QCheckBox("{igdb-ID}")
+        self.g_igdb.setToolTip("The game's number on igdb.com, as library managers use it. Looked up on Wikidata by the "
+                               "game's GOG or Steam ID, no account needed; left out when it isn't certain.")
+        self.g_sort = QCheckBox("Sort into DLC, Extras, Patches and Mods folders")
+        self.g_sort.setToolTip("The game's installer stays in its folder; DLC installers go into DLC, manuals, soundtracks "
+                               "and the like into Extras, GOG's patch files into Patches. Folders named Bonus, Goodies "
+                               "… become Extras. Mods stay as they are. A game inside another one's folder gets its own.")
+        for box, key in ((self.g_names, "g_names"), (self.g_version, "g_version"), (self.g_igdb, "g_igdb"),
+                         (self.g_sort, "g_sort")):
+            box.setChecked(st.get(key, True))
+        for box in (self.g_version, self.g_igdb):
+            self.g_names.toggled.connect(box.setEnabled)
+            box.setEnabled(self.g_names.isChecked())
+        g1, g2 = QHBoxLayout(), QHBoxLayout()
+        g1.addWidget(self.g_folder, 1)
+        g1.addWidget(g_browse)
+        g1.addWidget(self.g_preview)
+        for w in (self.g_names, self.g_version, self.g_igdb):
+            g2.addWidget(w)
+        g2.addSpacing(24)
+        g2.addWidget(self.g_sort)
+        g2.addStretch(1)
+        gl = QVBoxLayout(sec_gog)
+        gl.addLayout(g1)
+        gl.addLayout(g2)
+
         self.sec_dat, self.sec_pkg, self.sec_sort, self.sec_rules = sec_dat, sec_pkg, sec_sort, sec_rules
         self.sec_fold = sec_fold
         for g in (sec_dat, sec_pkg, sec_sort, sec_rules, sec_fold):
@@ -343,6 +390,7 @@ class RenamerWindow(QMainWindow):
         secl.addWidget(sec_sort, 1, 0)
         secl.addWidget(sec_rules, 1, 1)
         secl.addWidget(sec_fold, 2, 0, 1, 2)
+        secl.addWidget(sec_gog, 3, 0, 1, 2)
         secl.setColumnStretch(0, 1)
         secl.setColumnStretch(1, 1)
         self.order_note = QLabel("<small>One preview for all ticked sections. If two would rename the same file, the "
@@ -364,13 +412,13 @@ class RenamerWindow(QMainWindow):
         hh.setSectionResizeMode(C_ON, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(C_SYS, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(C_ACT, QHeaderView.ResizeMode.Interactive)
-        self.table.setColumnWidth(C_ACT, 260)
+        self.table.setColumnWidth(C_ACT, 230)
         hh.setSectionResizeMode(C_OLD, QHeaderView.ResizeMode.Stretch)
         hh.setSectionResizeMode(C_NEW, QHeaderView.ResizeMode.Stretch)
         hh.setSectionResizeMode(C_WHY, QHeaderView.ResizeMode.Interactive)
         hh.setSectionResizeMode(C_PROBLEM, QHeaderView.ResizeMode.Interactive)
         self.table.setColumnWidth(C_WHY, 200)
-        self.table.setColumnWidth(C_PROBLEM, 180)
+        self.table.setColumnWidth(C_PROBLEM, 120)
         self.table.itemChanged.connect(self._item_changed)
 
         sel_all, sel_none = QPushButton("Check All"), QPushButton("Check None")
@@ -438,6 +486,8 @@ class RenamerWindow(QMainWindow):
             "p_org": self.p_org.isChecked(), "p_multi": self.p_multi.isChecked(),
             "folders": self.sec_fold.isChecked(), "f_tracks": self.f_tracks.isChecked(),
             "f_discs": self.f_discs.isChecked(), "f_m3u": self.f_m3u.isChecked(), "f_esde": self.f_esde.isChecked(),
+            "g_names": self.g_names.isChecked(), "g_version": self.g_version.isChecked(),
+            "g_igdb": self.g_igdb.isChecked(), "g_sort": self.g_sort.isChecked(),
             "rule_boxes": {k: b.isChecked() for k, b in self._rule_boxes.items()}}
         self.cfg.save()
 
@@ -611,10 +661,45 @@ class RenamerWindow(QMainWindow):
                 notes += fnotes
             return merged, notes, tree
 
+        self._start(job, "" if targets is None else ", ".join(t.name for t in targets[:3]) + (
+            " …" if len(targets) > 3 else ""))
+
+    # ------------------------------------------------------------------ GOG games
+    def _browse_gog(self):
+        d = QFileDialog.getExistingDirectory(self, "GOG games folder", self.g_folder.text() or str(Path.home()))
+        if d:
+            self.g_folder.setText(d)
+
+    def preview_gog(self):
+        if self.worker and self.worker.isRunning():
+            return
+        from .. import gog, gogfolders
+        text = self.g_folder.text().strip()
+        root = Path(text).expanduser()
+        if not text or not root.is_dir():
+            QMessageBox.information(self, "GOG games", "Choose the folder that holds your GOG game folders first.")
+            return
+        opts = gogfolders.Options(self.g_names.isChecked(), self.g_version.isChecked(), self.g_igdb.isChecked(),
+                                  self.g_sort.isChecked())
+        if not (opts.names or opts.sort):
+            QMessageBox.information(self, "GOG games", "Tick what to do: name the folders, sort into folders, or both.")
+            return
+        if not gog.innoextract():
+            QMessageBox.warning(self, "GOG games", "innoextract isn't installed, and it's needed to tell which game an "
+                                                   "installer is (install innoextract, or set it in Settings → Tools).")
+            return
+        self.cfg["window_state"]["gog_folder"] = text
+        self._save_sections()
+
+        def job(w: Worker):
+            return gogfolders.plan(root, opts=opts, say=lambda i, n, m: w.progress.emit(i, n, m, 0), cancel=w.cancel)
+        self._start(job, root.name)
+
+    def _start(self, job, what: str):
+        """Make a preview in the background. ``what``: what it is of ("" = the library)."""
         self.worker = Worker(job, parent=self)
         self.worker.progress.connect(self._on_progress)
-        self.preview_of = "" if targets is None else ", ".join(t.name for t in targets[:3]) + (
-            " …" if len(targets) > 3 else "")
+        self.preview_of = what
         self.worker.done.connect(self._preview_ready)
         self.worker.failed.connect(lambda e: (self._busy(False), QMessageBox.critical(self, "Preview failed", e)))
         self._busy(True)
@@ -632,6 +717,7 @@ class RenamerWindow(QMainWindow):
             self.banner.clear()
         self.act_preview.setEnabled(not on)
         self.check_btn.setEnabled(not on)
+        self.g_preview.setEnabled(not on)
         self.act_stop.setEnabled(on)
         self.progress.setVisible(on)
         self.progress.setRange(0, 0)
@@ -648,6 +734,7 @@ class RenamerWindow(QMainWindow):
         of = f"Scan of {self.preview_of}" if self.preview_of else "Scan"
         self.status.setText(f"{of}: " + "  ·  ".join(notes) if notes else
                             f"{of} ready — nothing has been changed yet.")
+        self.status.setToolTip("\n".join(notes))
         todo = sum(1 for o in self.ops if o.enabled and o.ok)
         stopped = bool(self.worker and self.worker.cancel.is_set())
         took = time.monotonic() - self.started
@@ -686,7 +773,8 @@ class RenamerWindow(QMainWindow):
             for c, text in ((C_SYS, op.system or op.src.parent.name), (C_ACT, action),
                             (C_OLD, "(new)" if op.kind == rn.M3U_NEW else op.src.name),
                             (C_WHY, op.reason)):
-                it = QTableWidgetItem(text)
+                # a GOG game's whole title would leave no room for the names
+                it = QTableWidgetItem(text if c != C_SYS or len(text) <= 24 else text[:23].rstrip() + "…")
                 it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 it.setToolTip(str(op.src) if c == C_OLD else
                               f"from {op.src.parent}\nto   {op.dst.parent}" if c == C_ACT and moves else text)

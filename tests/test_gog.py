@@ -194,6 +194,7 @@ def test_older_installer_without_product_id(tmp_path, monkeypatch):
     monkeypatch.setattr(gog, "product_id", lambda exe: (None, "Game -  Subtitle"))
     monkeypatch.setattr(authenticode, "verify", lambda p: authenticode.Signature("valid", "signed by GOG Limited"))
     monkeypatch.setattr(gog, "gogdb_product", lambda pid, refresh=False: (_product(None, 100), ""))
+    monkeypatch.setattr(gog, "gogdb_search", lambda q, refresh=False: ([], ""))
     monkeypatch.setattr(gog, "catalog_search",
                         lambda q, refresh=False: ([{"id": "7", "title": "Game 3: Subtitle", "productType": "game"},
                                                    {"id": "8", "title": "Other Game", "productType": "game"}], ""))
@@ -209,8 +210,157 @@ def test_older_installer_without_product_id(tmp_path, monkeypatch):
     assert g.installers[0].id_source == "name" and g.state == gog.UNKNOWN
     assert "probably" in g.installers[0].version_text
     monkeypatch.setattr(gog, "catalog_search", lambda q, refresh=False: ([], ""))
+    monkeypatch.setattr(gog, "gogdb_search", lambda q, refresh=False: ([], ""))
     g = gog.check_game(folder, gog.Results(tmp_path / "r3.json"))
     assert g.state == gog.UNKNOWN and g.installers[0].product_id is None
+
+
+def _unsigned_exe(path: Path, inno: str, company: str = "GOG.com") -> Path:
+    path.write_bytes(_tiny_pe() + f"Inno Setup Setup Data ({inno})".encode() + company.encode("utf-16-le"))
+    return path
+
+
+def test_unsigned_installers(tmp_path, monkeypatch):
+    """No signature: normal for GOG's oldest installers (also found when GOG no longer sells the game), Modified when
+    GOG's should be there, Not GOG when nothing says it's GOG's."""
+    product = _product("1.0", 100)
+    product.update(title="Made-Up Quest", type="game", dl_bonus=[],
+                   builds=[{"os": "windows", "date_published": "2018-06-01T00:00:00+00:00", "version": "1.0"}])
+    monkeypatch.setattr(gog, "product_id", lambda exe: (None, "Made-up Quest"))
+    monkeypatch.setattr(gog, "gogdb_product", lambda pid, refresh=False: (product, ""))
+    monkeypatch.setattr(gog, "catalog_search", lambda q, refresh=False: ([], ""))
+    monkeypatch.setattr(gog, "gogdb_search", lambda q, refresh=False: (
+        [{"id": "9", "title": "Made-Up Quest", "productType": "game"},
+         {"id": "10", "title": "Made-Up Quest 2", "productType": "game"}], ""))
+
+    def check(name, inno, company="GOG.com"):
+        folder = tmp_path / name
+        folder.mkdir()
+        _unsigned_exe(folder / "setup_made_up_quest.exe", inno, company)
+        g = gog.check_game(folder, gog.Results(tmp_path / f"{name}.json"))
+        return g, g.installers[0]
+    g, r = check("old", "5.2.3")
+    assert r.signature == gog.PRESIGNING and g.product_id == 9 and r.version == "different", (r, g.notes)
+    assert g.state == gog.OUTDATED and "2018-06-01" in r.version_text
+    product["title"] = "Made-Up Quest: Remade"                     # not the whole name: only "probably"
+    g, r = check("other", "5.2.3")
+    assert g.state == gog.UNKNOWN and "probably" in r.version_text
+    g, r = check("stripped", "5.6.2")
+    assert r.signature == "unsigned" and g.state == gog.MODIFIED
+    g, r = check("foreign", "5.2.3", "Somebody")
+    assert r.signature == "unsigned" and g.state == gog.NOT_GOG
+
+
+def test_old_not_found_result_is_looked_up_again(tmp_path, monkeypatch):
+    """A product not found by an earlier version of the lookup is tried again, once."""
+    calls = []
+    monkeypatch.setattr(gog, "find_product", lambda *a: calls.append(1) or (None, "", ""))
+    exe = _unsigned_exe(tmp_path / "setup_made_up_quest.exe", "5.2.3")
+    res = gog.Results(tmp_path.parent / "lookup.json")
+    res.put(gog.Installer(exe), product_id=None, title="Made-up Quest", id_source="")
+    for _ in range(2):
+        g = gog.check_game(tmp_path, res)
+    assert len(calls) == 1 and g.state == gog.UNKNOWN
+
+
+def test_gogdb_search_page():
+    page = b"""<table><tr><th class="col-name">Name</th></tr>
+      <tr><td class="col-id"><a href="/product/9">9</a></td><td class="col-name prod-unlisted">
+      <a href="/product/9" class="hoveronly"> Made &amp; Up </a></td><td class="col-type">Game</td></tr></table>"""
+    assert gog._parse_gogdb_search(page) == {"products": [{"id": "9", "title": "Made & Up", "productType": "game"}]}
+
+
+def _library(monkeypatch):
+    """Made-up games known to "gogdb.org": 1 with DLC 2 and 3, and 5, a game of its own; IDs by file name."""
+    def doc(t, title, **kw):
+        return {**_product("1.0"), "type": t, "title": title, "dl_bonus": [], **kw}
+    docs = {1: doc("game", "Quest", dlcs=[2, 3], dl_bonus=[
+                {"name": "wallpapers", "total_size": 4 << 20, "bonus_type": "wallpapers"},
+                {"name": "manual", "total_size": 2 << 20, "bonus_type": "manuals"}]),
+            2: doc("dlc", "Quest: Isles", requires=[1]), 3: doc("dlc", "Quest: Hats", requires=[1]),
+            5: doc("game", "Quest II", requires=[1])}
+    ids = {"quest": 1, "isles": 2, "hats": 3, "second": 5}
+    monkeypatch.setattr(gog, "product_id", lambda exe: (next((v for k, v in ids.items() if f"_{k}_" in exe.name), None),
+                                                        "Quest"))
+    monkeypatch.setattr(gog, "gogdb_product", lambda pid, refresh=False: (docs.get(pid), ""))
+    monkeypatch.setattr(authenticode, "verify", lambda p: authenticode.Signature("valid", "signed by GOG"))
+
+
+def _put(path: Path, size: int = 100) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return _sparse(path, size)
+
+
+def test_dlc_and_extras_in_folders_inside(tmp_path, monkeypatch):
+    _library(monkeypatch)
+    d = tmp_path / "lib" / "Quest"
+    _put(d / "setup_quest_1.0_(1).exe")
+    _put(d / "DLC" / "setup_isles_1.0_(1).exe")
+    _put(d / "DLC" / "setup_isles_1.0_(1)-1.bin")
+    _put(d / "stuff" / "deeper" / "setup_hats_1.0_(1).exe")
+    for n in range(4):                                              # unpacked
+        _put(d / "quest_wallpapers" / f"{n}.jpg", 1 << 20)
+    _put(d / "other" / "quest_manual.pdf", 2 << 20)
+    _put(d / "Mods" / "a.7z")
+    _put(d / "Mods" / "b.7z")
+    res = gog.Results(tmp_path / "r.json")
+    assert gog.game_folders(tmp_path / "lib", results=res) == [d]
+    g = gog.check_game(d, res)
+    assert [r.file for r in g.installers] == ["setup_quest_1.0_(1).exe", "DLC/setup_isles_1.0_(1).exe",
+                                              "stuff/deeper/setup_hats_1.0_(1).exe"]
+    assert not g.dlc_missing and not g.extras_missing and not g.extras_different, g
+    assert dict(g.extras_found) == {"quest_wallpapers/": "wallpapers", "other/quest_manual.pdf": "manual"}
+    assert g.other_files == ["Mods/ (2 files)"] and g.state == gog.OK
+
+
+def test_soundtrack_dlc_is_its_extras(tmp_path, monkeypatch):
+    """A DLC whose extras are all here isn't "not here" for lack of a tiny installer; with one missing, or an installer
+    that holds something, it is."""
+    _library(monkeypatch)
+    dlc = {"id": 2, "type": "dlc", "title": "Quest Soundtrack", "requires": [1],
+           "dl_installer": [{"os": "windows", "version": "1.0", "total_size": 6 << 20}],
+           "dl_bonus": [{"name": "soundtrack (MP3)", "total_size": 200 << 20, "bonus_type": "audio"},
+                        {"name": "soundtrack (FLAC)", "total_size": 900 << 20, "bonus_type": "audio"}]}
+    base = {**_product("1.0"), "title": "Quest", "dlcs": [2], "dl_bonus": []}
+    monkeypatch.setattr(gog, "gogdb_product", lambda pid, refresh=False: ({1: base, 2: dlc}[pid], ""))
+    res = gog.Results(tmp_path / "r.json")
+    d = tmp_path / "Quest"
+    _put(d / "setup_quest_1.0_(1).exe")
+    _put(d / "OST_MP3.zip", 205 << 20)
+    g = gog.check_game(d, res)
+    assert [x["id"] for x in g.dlc_missing] == [2] and g.dlc_missing[0]["owned_extras"] and len(g.extras_missing) == 1
+    _put(d / "OST_FLAC.zip", 910 << 20)
+    g = gog.check_game(d, res)
+    assert not g.dlc_missing and not g.extras_missing and [x["id"] for x in g.dlc_by_extras] == [2]
+    assert any("OST_FLAC.zip - GOG's soundtrack (FLAC)" in ln for ln in gog.describe(g))
+    dlc["dl_installer"][0]["total_size"] = 800 << 20
+    assert [x["id"] for x in gog.check_game(d, res).dlc_missing] == [2]
+
+
+def test_another_game_inside_is_its_own(tmp_path, monkeypatch):
+    _library(monkeypatch)
+    lib, res = tmp_path / "lib", gog.Results(tmp_path / "r.json")
+    _put(lib / "setup_quest_1.0_(1).exe")                           # next to the folder of another game
+    _put(lib / "Second" / "setup_second_1.0_(1).exe")
+    _put(lib / "unknown" / "setup_old_thing.exe")
+    _put(lib / "DLC" / "setup_whatever.exe")                        # GOG's records can't tell: the folder's name does
+    assert gog.game_folders(lib, results=res) == [lib, lib / "Second", lib / "unknown"]
+    files = [r.file for r in gog.check_game(lib, res).installers]
+    assert files == ["setup_quest_1.0_(1).exe", "DLC/setup_whatever.exe"]
+
+
+def test_game_split_into_folders(tmp_path, monkeypatch):
+    _library(monkeypatch)
+    lib, res = tmp_path / "lib", gog.Results(tmp_path / "r.json")
+    _put(lib / "Quest" / "Base game" / "setup_quest_1.0_(1).exe")
+    _put(lib / "Quest" / "Isles" / "setup_isles_1.0_(1).exe")
+    _put(lib / "Both" / "One" / "setup_quest_1.0_(1).exe")          # two games in one folder stay two
+    _put(lib / "Both" / "Two" / "setup_second_1.0_(1).exe")
+    assert gog.game_folders(lib, results=res) == [lib / "Both" / "One", lib / "Both" / "Two", lib / "Quest"]
+    shutil.rmtree(lib / "Both")                                     # the library itself isn't the game
+    assert gog.game_folders(lib, results=res) == [lib / "Quest"]
+    g = gog.check_game(lib / "Quest", res)
+    assert g.product_id == 1 and [d["id"] for d in g.dlc_missing] == [3]
 
 
 def test_extra_with_another_size_is_reported(tmp_path):
@@ -218,6 +368,75 @@ def test_extra_with_another_size_is_reported(tmp_path):
     wp = _sparse(tmp_path / "game_wallpapers.zip", 20 << 20)
     pairs, rest = gog.match_extras([wp], gog._bonuses(_product()), "Game")
     assert pairs[wp].name == "wallpapers" and not rest
+
+
+def test_language_spelling_and_empty_extras(tmp_path):
+    """Two languages of one thing aren't mixed up, "comix" is a comic, and an entry without a download isn't missing."""
+    names = ["manual", "manual (German)", "manual (Polish)", "game guide (German)", "comic book (50 pages)"]
+    extras = gog._bonuses({"dl_bonus": [{"name": n, "total_size": 9 << 20, "count": 1} for n in names] + [
+        {"name": "Base game", "total_size": 0, "count": 0}]})
+    assert [x.name for x in extras] == names
+    files = [_sparse(tmp_path / n, (30 if "comix" in n else 9) << 20) for n in ("quest_manual_pl.zip", "quest_handbuch.zip", "quest_manual.zip",
+                                                      "quest_losungsbuch.zip", "quest_ee_comix.zip")]
+    pairs, rest = gog.match_extras(files, extras, "Quest")
+    assert not rest and {f.name: x.name for f, x in pairs.items()} == {
+        "quest_manual_pl.zip": "manual (Polish)", "quest_handbuch.zip": "manual (German)",
+        "quest_manual.zip": "manual", "quest_losungsbuch.zip": "game guide (German)",
+        "quest_ee_comix.zip": "comic book (50 pages)"}
+
+
+def test_other_edition_and_dlc_without_a_page(tmp_path, monkeypatch):
+    """GOG's second edition of a game is current at its own newest version, its DLC with it; a DLC gogdb.org has no page
+    for is the game's all the same, and one that isn't here is mentioned."""
+    _library(monkeypatch)
+    builds = [{"os": "windows", "public": True, "version": v, "date_published": d} for v, d in (
+        ("3.0.7", "2021-01-01"), ("1.0.8", "2023-02-10"), ("3.0.8", "2023-02-13"))]
+    base = {**_product("1.0.8"), "title": "Quest", "dlcs": [2, 3, 4], "dl_bonus": [], "builds": builds, "dl_patch": [
+        {"os": "windows", "name": "Quest Enhanced Edition (1/2)", "version": "3.0.8"}]}
+    isles = {"id": 2, "type": "dlc", "title": "Isles", "requires": [1], "dl_bonus": [],
+             "dl_installer": [{"os": "windows", "version": "1.0.8", "total_size": 900 << 20}]}
+    docs = {1: base, 2: isles}
+    monkeypatch.setattr(gog, "gogdb_product", lambda pid, refresh=False: (docs.get(pid), "" if pid in docs else gog.NO_PAGE))
+    monkeypatch.setattr(gog, "product_id", lambda exe: ({"quest": 1, "isles": 2, "hats": 3}[exe.name.split("_")[1]], "X"))
+    d = tmp_path / "Quest"
+    for n in ("quest", "isles", "hats"):
+        _put(d / f"setup_{n}_3.0.8_(1).exe")
+    g = gog.check_game(d, gog.Results(tmp_path / "r.json"))
+    assert {(r.kind, r.version) for r in g.installers} == {("game", "current"), ("dlc", "current")}, g.installers
+    assert g.state == gog.OK and g.dlc_unlisted == [4] and any("(product ID 4)" in ln for ln in gog.describe(g))
+    old = gog.Installer(_put(d / "setup_quest_3.0.7_(1).exe"))      # an older one of that edition
+    assert gog.check_version(old, base, "2021-01-02").state == "outdated"
+    del base["dl_patch"]                                            # GOG doesn't offer it (any more)
+    new = gog.Installer(d / "setup_quest_3.0.8_(1).exe")
+    assert gog.check_version(new, base, "2023-03-01").state != "current"
+
+
+def test_damaged_extra(tmp_path, monkeypatch):
+    import zipfile
+    _library(monkeypatch)
+    monkeypatch.setattr(gog, "test_checksums", lambda exe, p=None, c=None: (True, "fine"))
+    d = tmp_path / "Quest"
+    _put(d / "setup_quest_1.0_(1).exe")
+    good, bad, cut = d / "good.zip", d / "bad.zip", d / "cut.zip"
+    for z in (good, bad, cut):
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("a.txt", "a" * 1000)
+            f.writestr("b.txt", "b" * 1000)
+    raw = bytearray(bad.read_bytes())
+    raw[100] ^= 1
+    bad.write_bytes(raw)
+    cut.write_bytes(cut.read_bytes()[:900])
+    (d / "Mods").mkdir()
+    (d / "Mods" / "mod.zip").write_bytes(b"not looked at")
+    res = gog.Results(tmp_path / "r.json")
+    assert {z.checksums for z in gog.check_game(d, res).zips} == {""}
+    g = gog.check_game(d, res, checksums=True)
+    assert {z.file: z.checksums for z in g.zips} == {"good.zip": "intact", "bad.zip": "damaged", "cut.zip": "damaged"}
+    assert g.state == gog.DAMAGED and any("bad.zip: DAMAGED, 1 of 2 files" in ln for ln in gog.describe(g))
+    res.save()
+    monkeypatch.setattr(gog, "test_zip", lambda *a: 1 / 0)          # remembered, also when the folder is renamed
+    d.rename(tmp_path / "New name")
+    assert gog.check_game(tmp_path / "New name", gog.Results(tmp_path / "r.json"), checksums=True).state == gog.DAMAGED
 
 
 def _tiny_pe(signed_blob: bytes | None = None) -> bytes:

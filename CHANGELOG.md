@@ -3,6 +3,46 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.22.0
+- **ROM Renamer → GOG games**: one naming and folder scheme for an archive of GOG offline installers. Game folders become
+  `Title (Year) [v1.10] [GOG] {igdb-1234}` (version and ID optional; a folder that has such a name keeps its title, year
+  and ID), DLC installers go into *DLC*, manuals, soundtracks and the like into *Extras*, GOG's patch files into
+  *Patches*; *Bonus*, *Goodies* … become *Extras*, *Mods* stay as they are, and a game inside another one's folder gets
+  its own. GOG's own file names never change. What belongs where comes from GOG's records, the year from GOG's GamesDB,
+  the IGDB ID from Wikidata (no account; left out when it isn't certain). Previewed, editable and undoable like every
+  other rename.
+- **ROM Renamer → GOG games suggests the right edition**: a folder that is named in the scheme already, but after another
+  edition than its installer (its title, or the IGDB ID), gets a correction in the preview, not ticked. New folders are
+  named after the edition their installer is, also when GOG keeps two as one product. A mod that comes as a GOG
+  installer stays in *Mods*.
+- **Check GOG Installers tests extras too**: *Test Checksums…* also reads the zip files of manuals, soundtracks … through
+  and reports damaged ones; tested ones are remembered like installers.
+- **Check GOG Installers: wrong results fixed.** A game that GOG keeps in two editions with version numbers of their own
+  (1.0 and an Enhanced Edition 3.0) was called outdated when it was the second one, its DLC "different". Entries in
+  GOG's records without a download ("included in the game") were reported as missing extras, and so was a comic whose
+  file is called *comix*. Manuals in several languages are no longer mixed up.
+- Extras of another size than GOG's records say are no longer reported as "differs, GOG's copy may be newer": those sizes
+  are often wrong. The size is still shown.
+- DLC that gogdb.org has no page for is listed as such instead of being skipped silently; an installer of one counts as
+  the game's DLC, current when it has the version of the game.
+- **Check GOG Installers keeps its results when installers are moved or their folders renamed**: nothing has to be read
+  through again.
+
+## 1.21.1
+- **Check GOG Installers: GOG's oldest installers aren't called Modified any more.** GOG didn't sign its installers in
+  its first years (made with Inno Setup before 5.5). Those now show *None (older GOG)* as their signature, with an
+  explanation, and get their version and extras checked like the others. *Modified* is kept for a broken signature, one
+  that isn't GOG's, or a missing one where GOG's should be; an unsigned installer with nothing of GOG's in it is
+  *Not GOG*.
+- **Games GOG no longer sells are found too**: older installers without a product ID are looked for on gogdb.org when
+  GOG's store catalog doesn't have them.
+- **Folders inside a game's folder are read too**, whatever they're called: DLC installers in a *DLC* folder no longer
+  count as missing (and are checked like the others), and extras count in any folder, also when they were unpacked
+  into one (a *wallpapers* folder of pictures). GOG's own records say which installers are the game's DLC, so another
+  game's folder inside is listed as a game of its own, and a game split into *Base game* and *DLC* folders is one game.
+- **A soundtrack or artbook DLC counts as here when its files are.** GOG also has a tiny installer for some of these,
+  which was reported as a DLC not here. The extras found are now listed too, with the name GOG gives them.
+
 ## 1.21.0
 - **ROM Verifier → Library Checks → Check GOG Installers…**: checks GOG offline installers in any folder. For each
   game: GOG's current version or not (looked up on gogdb.org by the product ID inside the installer), missing or

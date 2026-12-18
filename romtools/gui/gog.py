@@ -51,7 +51,7 @@ def _ver(r: gog.InstallerReport) -> str:
 
 def _sig(r: gog.InstallerReport) -> str:
     return {"valid": "GOG" + (f" ({r.signed_on})" if r.signed_on else ""), "invalid": "INVALID", "unsigned": "Not signed",
-            "unknown": "Not checked"}.get(r.signature, "")
+            gog.PRESIGNING: "None (older GOG)", "unknown": "Not checked"}.get(r.signature, "")
 
 
 def _sum(r: gog.InstallerReport) -> str:
@@ -185,7 +185,7 @@ class GogDialog(QDialog):
         self.banner.clear()
 
         def job(w: _Worker):
-            todo = folders if folders is not None else gog.game_folders(root)
+            todo = folders if folders is not None else gog.game_folders(root, results=results, refresh=refresh)
             out = []
             for i, d in enumerate(todo):
                 if w.cancel.is_set():
@@ -253,21 +253,23 @@ class GogDialog(QDialog):
         reports = [self.games[str(f)] for f in chosen if str(f) in self.games]
         unknown = [f for f in chosen if str(f) not in self.games]
         n = sum(todo(i) for g in reports for i in g.installers)
-        if not n and not unknown:
-            QMessageBox.information(self, title, "Every installer here was already tested, and none has changed "
+        nz = sum(todo(z) for g in reports for z in g.zips)
+        if not n and not nz and not unknown:
+            QMessageBox.information(self, title, "Every installer and extra here was already tested, and none has changed "
                                                  "since. To read them through anyway, select the games, right-click "
                                                  "and choose Test Checksums Again.")
             return
-        chosen = [f for f in chosen if str(f) not in self.games or any(todo(i) for i in self.games[str(f)].installers)]
-        size = sum(i.size for g in reports for i in g.installers if todo(i))
-        skipped = sum(len(g.installers) for g in reports) - n
+        chosen = [f for f in chosen if str(f) not in self.games or any(
+            todo(i) for i in [*self.games[str(f)].installers, *self.games[str(f)].zips])]
+        size = sum(i.size for g in reports for i in [*g.installers, *g.zips] if todo(i))
+        skipped = sum(len(g.installers) + len(g.zips) for g in reports) - n - nz
         box = QMessageBox(QMessageBox.Icon.Question, title,
-                          f"Read {n} installer(s) of {len(chosen)} game(s) completely ({human(size)})?"
-                          if not unknown else f"Read the untested installers of {len(chosen)} game(s) completely?",
+                          f"Read {n} installer(s) and {nz} extra(s) of {len(chosen)} game(s) completely ({human(size)})?"
+                          if not unknown else f"Read the untested installers and extras of {len(chosen)} game(s) completely?",
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, self)
-        box.setInformativeText(("Installers already tested are read again too. " if again else
+        box.setInformativeText(("Those already tested are read again too. " if again else
                                 f"{skipped} already tested and unchanged are skipped. " if skipped else "") +
-                               "Each file inside an installer is compared with the checksum the installer carries. "
+                               "Each file inside an installer or a zip of extras is compared with the checksum it carries. "
                                "Over a network this takes about 10 seconds per GB. Nothing is extracted or written.")
         if box.exec() != QMessageBox.StandardButton.Yes:
             return
@@ -276,10 +278,13 @@ class GogDialog(QDialog):
                 g = self.games.get(str(f))
                 for r in g.installers if g else []:
                     r.checksums = ""
-                for inst in gog.find_installers(f)[0]:
+                for z in g.zips if g else []:
+                    z.checksums = ""
+                    self.results.put_zip(Path(z.path), {})
+                for inst in gog.find_installers(f, self.results)[0]:
                     d = self.results.get(inst)
                     if d.pop("checksums", None) is not None:
-                        self.results.data[str(inst.exe)] = d
+                        self.results.data[str(inst.exe)] = self.results.by_stamp[inst.stamp] = d
         self.run(True, chosen)
 
     def _running(self, on: bool):
@@ -315,14 +320,17 @@ class GogDialog(QDialog):
         top.setText(C_VER, "Newer on GOG" if "outdated" in vers else "Newer installer on GOG" if "newer_installer" in vers
                     else "Differs from GOG's" if "different" in vers else "Current" if vers == {"current"} else
                     "Not known" if ins else "")
-        top.setText(C_SIG, "GOG" if sigs == {"valid"} else "INVALID" if sigs & {"invalid", "unsigned"} else
+        top.setText(C_SIG, "GOG" if sigs == {"valid"} else "INVALID" if "invalid" in sigs else
+                    "Not signed" if "unsigned" in sigs else
+                    "None (older GOG)" if gog.PRESIGNING in sigs and sigs <= {"valid", gog.PRESIGNING} else
                     "Not checked" if ins else "")
+        top.setToolTip(C_SIG, next((i.signature_text for i in ins if i.signature != "valid"), ""))
         n_ok = sum(s == "intact" for s in sums)
-        top.setText(C_SUM, "DAMAGED" if "damaged" in sums else "Intact" if ins and n_ok == len(sums) else
+        top.setText(C_SUM, "DAMAGED" if "damaged" in sums or any(z.checksums == "damaged" for z in g.zips) else "Intact" if ins and n_ok == len(sums) else
                     f"{n_ok} of {len(sums)} intact" if n_ok else "Not tested")
         notes = []
-        if g.extras_different:
-            notes.append(f"{len(g.extras_different)} extra(s) differ from GOG's")
+        if bad := sum(z.checksums == "damaged" for z in g.zips):
+            notes.append(f"{bad} extra(s) damaged")
         if g.extras_missing:
             notes.append(f"{len(g.extras_missing)} extra(s) missing")
         if g.dlc_missing or g.extras_optional:
@@ -347,24 +355,41 @@ class GogDialog(QDialog):
                              (C_SIG, r.signature in ("invalid", "unsigned")), (C_SUM, r.checksums == "damaged")):
                 if bad:
                     c.setForeground(col, QColor(COLORS[gog.DAMAGED]))
+        zips = {z.file: z for z in g.zips}
+        sizes = {x["file"]: x["gog_size"] for x in g.extras_different}
+        shown = {fn for fn, _ in g.extras_found} | set(g.other_files)
+        for fn, what in [*((fn, f"Extra: GOG's {name}") for fn, name in g.extras_found),
+                         *((fn, "not in gogdb.org's list of extras") for fn in g.other_files),
+                         *((z.file, "") for z in g.zips if z.checksums == "damaged" and z.file not in shown)]:
+            z = zips.get(fn)
+            c = QTreeWidgetItem(top, [fn, "", "", "", _sum(z) if z else "", what])
+            if fn in sizes:
+                c.setToolTip(C_NOTE, gog.about_size(sizes[fn]))
+            if z and z.checksums == "damaged":
+                c.setText(C_NOTE, z.checksums_text)
+                c.setForeground(C_SUM, QColor(COLORS[gog.DAMAGED]))
+            elif fn in g.other_files:
+                c.setForeground(C_NAME, QColor(GREY))
+        for d in g.dlc_by_extras:
+            QTreeWidgetItem(top, [f"DLC: {d['title']}", "", "", "", "",
+                                  f"all its extras are here; only GOG's {gog._mib(d['size'])} installer for it isn't, "
+                                  f"too small to hold them"])
         for x in g.extras_missing:
             c = QTreeWidgetItem(top, [f"Missing extra: {x['name']}", "", "", "", "",
                                       f"{gog._mib(x['size'])}" + (f" · from {x['dlc']}" if x["dlc"] else "")])
             c.setForeground(C_NAME, QColor(COLORS[gog.MISSING_EXTRAS]))
-        for x in g.extras_different:
-            c = QTreeWidgetItem(top, [x["file"], "", "Differs from GOG's", "", "",
-                                      f"{gog._mib(x['size'])}; GOG's \"{x['name']}\" is {gog._mib(x['gog_size'])} - "
-                                      f"GOG's copy may be newer"])
-            c.setForeground(C_VER, QColor(COLORS[gog.OUTDATED]))
         for d in g.dlc_missing:
-            c = QTreeWidgetItem(top, [f"DLC not here: {d['title']}", "", "", "", "", "only if you own it"])
+            c = QTreeWidgetItem(top, [f"DLC not here: {d['title']}", "", "", "", "",
+                                      "its installer; you have extras of it" if d["owned_extras"] else
+                                      "only if you own it"])
             c.setForeground(C_NAME, QColor(GREY))
         for x in g.extras_optional:
             c = QTreeWidgetItem(top, [f"DLC extra: {x['name']}", "", "", "", "",
                                       f"{gog._mib(x['size'])} · if you own {x['dlc']}"])
             c.setForeground(C_NAME, QColor(GREY))
-        for fn in g.other_files:
-            c = QTreeWidgetItem(top, [fn, "", "", "", "", "not in gogdb.org's list of extras"])
+        if g.dlc_unlisted:
+            c = QTreeWidgetItem(top, [f"DLC gogdb.org has no page for: {len(g.dlc_unlisted)}", "", "", "", "",
+                                      gog.unlisted(g)])
             c.setForeground(C_NAME, QColor(GREY))
         self.tree.addTopLevelItem(top)
         self.tree.setSortingEnabled(sorting)

@@ -234,6 +234,8 @@ def selftest(report: str | None) -> int:
             (inst,), _ = gog.find_installers(Path(d))
             v = gog.check_version(inst, {"dl_installer": [{"os": "windows", "version": "1.0", "total_size": 0}]})
             assert v.state == "current", v
+        from romtools import gogfolders
+        assert gogfolders.SCHEME.match(gogfolders.folder_name("A Game", "2001", "1.0", "1")), "GOG folder names"
         tool = find_tool("innoextract")
         from romtools.compat import FROZEN
         if FROZEN and not tool:

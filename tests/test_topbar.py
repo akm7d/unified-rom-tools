@@ -554,6 +554,39 @@ def test_one_window_per_app(windows):
     again.close()
 
 
+def test_renamer_gog_games_preview_rename_and_undo(windows, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    import romtools.renamer as rn
+    from romtools import authenticode, gog, gogfolders
+    from romtools.gui.renamer import C_ACT
+    r = windows["renamer"]
+    docs = {1: {"id": 1, "type": "game", "title": "Fake Quest", "slug": "fake_quest", "dlcs": [2],
+                "global_date": "2020-01-01", "dl_installer": [{"os": "windows", "version": "1.0", "total_size": 0}]},
+            2: {"id": 2, "type": "dlc", "title": "Fake Quest: Hats", "requires": [1]}}
+    monkeypatch.setattr(gog, "innoextract", lambda: "x")
+    monkeypatch.setattr(gog, "product_id", lambda exe: (2 if "hats" in exe.name else 1, "Fake Quest"))
+    monkeypatch.setattr(gog, "gogdb_product", lambda pid, refresh=False: (docs[pid], ""))
+    monkeypatch.setattr(authenticode, "verify", lambda p: authenticode.Signature("valid", "signed by GOG"))
+    monkeypatch.setattr(gogfolders, "gamesdb", lambda pid, refresh=False: ({}, ""))
+    monkeypatch.setattr(gogfolders, "igdb_ids", lambda p, e, refresh=False: ({1: "42"}, ""))
+    lib = tmp_path / "gog"
+    (lib / "fq").mkdir(parents=True)
+    for n in ("setup_fake_quest_1.0_(1).exe", "setup_fake_quest_hats_1.0_(1).exe"):
+        (lib / "fq" / n).write_bytes(b"x")
+    r.g_folder.setText(str(lib))
+    r.g_preview.click()
+    r.worker.wait(20000)
+    for _ in range(20):
+        QApplication.processEvents()
+    assert [r.table.item(i, C_ACT).text() for i in range(r.table.rowCount())] == [
+        "Move into DLC/ (new folder)", "Rename game folder"], [(o.src, o.problem) for o in r.ops]
+    journal, errors = rn.apply(r.ops)
+    new = lib / "Fake Quest (2020) [v1.0] [GOG] {igdb-42}"
+    assert not errors and sorted(p.name for p in new.iterdir()) == ["DLC", "setup_fake_quest_1.0_(1).exe"]
+    assert not rn.undo(journal) and len(list((lib / "fq").iterdir())) == 2
+    assert r.cfg["window_state"]["gog_folder"] == str(lib)
+
+
 def test_renamer_game_folders_section_previews_folders_and_a_playlist(windows, tmp_path):
     from PySide6.QtWidgets import QApplication
     import romtools.renamer as rn
