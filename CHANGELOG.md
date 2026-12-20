@@ -3,6 +3,13 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.23.0
+- **ROM Workshop → Switch RomFS + ExeFS: sparse base games can be extracted.** Some base games are packaged without the
+  data their update replaces; nstool can't read those and the extraction failed with "nstool produced no romfs". The
+  work copy now gets its normal layout back first, so the game comes out complete, with the update applied.
+- Such a base game without its update next to it is skipped with the reason (parts of it aren't in the file), and an
+  update that doesn't supply what the base leaves out is refused instead of giving wrong files.
+
 ## 1.22.0
 - **ROM Renamer → GOG games**: one naming and folder scheme for an archive of GOG offline installers. Game folders become
   `Title (Year) [v1.10] [GOG] {igdb-1234}` (version and ID optional; a folder that has such a name keeps its title, year

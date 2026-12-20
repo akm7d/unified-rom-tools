@@ -237,23 +237,29 @@ def _base_of(tid: int, kind: str) -> int:
     return tid
 
 
+def _nca_header(cont: _Container, name: str, keys: _Keys) -> bytes:
+    """An NCA's decrypted header (0xC00 bytes); needs only the header key."""
+    hk = keys.get("header_key")
+    if not hk:
+        raise PackageError("prod.keys has no header_key")
+    Cipher, algorithms, modes = _aes()
+    raw = cont.read(name, 0, 0xC00)
+    hd = b""
+    for i in range(6):
+        d = Cipher(algorithms.AES(hk), modes.XTS(i.to_bytes(16, "big"))).decryptor()
+        hd += d.update(raw[i * 0x200:(i + 1) * 0x200]) + d.finalize()
+    if hd[0x200:0x204] not in (b"NCA3", b"NCA2"):
+        raise PackageError("NCA header didn't decrypt (wrong prod.keys?)")
+    return hd
+
+
 class _Nca:
     """Just enough NCA reading for a .cnmt.nca and the control NCA's RomFS (AES-CTR sections)."""
 
     def __init__(self, cont: _Container, name: str, keys: _Keys):
         self.c, self.name, self.keys = cont, name, keys
-        hk = keys.get("header_key")
-        if not hk:
-            raise PackageError("prod.keys has no header_key")
         Cipher, algorithms, modes = _aes()
-        raw = cont.read(name, 0, 0xC00)
-        hd = b""
-        for i in range(6):
-            d = Cipher(algorithms.AES(hk), modes.XTS(i.to_bytes(16, "big"))).decryptor()
-            hd += d.update(raw[i * 0x200:(i + 1) * 0x200]) + d.finalize()
-        if hd[0x200:0x204] not in (b"NCA3", b"NCA2"):
-            raise PackageError("NCA header didn't decrypt (wrong prod.keys?)")
-        self.hd = hd
+        self.hd = hd = _nca_header(cont, name, keys)
         gen = max(hd[0x206], hd[0x220])
         idx = max(gen - 1, 0)
         rights = hd[0x230:0x240]
@@ -589,6 +595,178 @@ def copy_member(container_path: Path, name: str, dest: Path, progress=None, canc
                 done += len(chunk)
                 if progress:
                     progress(done, size)
+    finally:
+        c.close()
+
+
+# ---- sparse NCAs: a base game re-issued without the data its update replaces. The blocks that are left are stored
+# back to back; a table says where they belong. The layer lies below the encryption, so they only have to be put back.
+
+SPARSE_NEEDS_UPDATE = ("this base game was packaged without the data its update replaces (sparse), so it can only be "
+                       "extracted together with that update - put the update next to it")
+
+
+def _bucket_entries(table: bytes, count: int, fmt: str) -> list[tuple]:
+    """The entries of a BKTR bucket tree: 16 KB nodes, the entry sets (16-byte header, then entries) last."""
+    node, size = 0x4000, struct.calcsize(fmt)
+    per = (node - 0x10) // size
+    sets = -(-count // per)
+    first = len(table) - sets * node
+    if first < node:
+        raise PackageError("damaged block table in the NCA")
+    out: list[tuple] = []
+    for k in range(sets):
+        at = first + k * node
+        index, n, _end = struct.unpack("<IIQ", table[at:at + 0x10])
+        if index != k or n > per:
+            raise PackageError("the NCA's block table didn't decrypt (wrong keys?)")
+        out += [struct.unpack_from(fmt, table, at + 0x10 + j * size) for j in range(n)]
+    if len(out) != count or any(a[0] >= b[0] for a, b in zip(out, out[1:])):
+        raise PackageError("damaged block table in the NCA")
+    return out
+
+
+def _is_sparse(fsh: bytes) -> bool:
+    return fsh[0x170:0x172] != b"\0\0"
+
+
+def _sparse_blocks(n: _Nca, i: int) -> list[tuple[int, int, int | None]]:
+    """(start, end, offset in the NCA or None where nothing is stored) for a sparse section; starts and ends are
+    relative to the section."""
+    start, end, fsh = n.section(i)
+    size = end - start
+    off, length, magic, _ver, count = struct.unpack("<QQ4sII", fsh[0x148:0x164])
+    phys, gen = struct.unpack("<QH", fsh[0x168:0x172])
+    if not count:
+        return [(0, size, None)]
+    if magic != b"BKTR":
+        raise PackageError("damaged sparse header in the NCA")
+    raw = n.c.read(n.name, phys + off, length)
+    if fsh[4] != 1:
+        Cipher, algorithms, modes = _aes()
+        iv = fsh[0x144:0x148][::-1] + (gen << 16).to_bytes(4, "big") + ((phys + off) >> 4).to_bytes(8, "big")
+        raw = Cipher(algorithms.AES(n.key), modes.CTR(iv)).decryptor().update(raw)
+    ents = _bucket_entries(raw, count, "<QQI")
+    if ents[0][0] != 0 or ents[-1][0] >= size:
+        raise PackageError("damaged sparse table in the NCA")
+    stops = [e[0] for e in ents[1:]] + [size]
+    out = []
+    for (virt, at, stored), stop in zip(ents, stops):
+        if stored == 0 and at + stop - virt > off:
+            raise PackageError("damaged sparse table in the NCA")
+        out.append((virt, stop, phys + at if stored == 0 else None))
+    return out
+
+
+def _nca_keys(keys_path: Path | None, title_path: Path | None) -> _Keys:
+    return _Keys(keys_path, title_path or True)
+
+
+def nca_is_sparse(container_path: Path, nca: str, keys_path: Path | None) -> bool:
+    c = _Container(container_path)
+    try:
+        hd = _nca_header(c, nca, _Keys(keys_path, None))
+        return hd[0x200:0x204] == b"NCA3" and any(
+            any(hd[0x240 + 16 * i:0x248 + 16 * i]) and _is_sparse(hd[0x400 + 0x200 * i:0x600 + 0x200 * i])
+            for i in range(4))
+    finally:
+        c.close()
+
+
+def check_update_fills(base: tuple[Path, str], update: tuple[Path, str], keys_path: Path | None,
+                       title_path: Path | None = None) -> None:
+    """Raise PackageError if the update takes RomFS data from a sparse base that the base doesn't have (it belongs to
+    another update then, and the files would silently come out wrong)."""
+    keys = _nca_keys(keys_path, title_path)
+    cb = _Container(base[0])
+    try:
+        cu = _Container(update[0])
+        try:
+            b, u = _Nca(cb, base[1], keys), _Nca(cu, update[1], keys)
+
+            def romfs(n):
+                return next((i for i in range(4) if n.section(i)[1] > n.section(i)[0] and n.section(i)[2][2] == 0), None)
+            bi, ui = romfs(b), romfs(u)
+            if bi is None or ui is None or not _is_sparse(b.section(bi)[2]):
+                return
+            holes = [(s, e) for s, e, at in _sparse_blocks(b, bi) if at is None]
+            fsh = u.section(ui)[2]
+            off, length, magic, _ver, count = struct.unpack("<QQ4sII", fsh[0x100:0x11C])
+            if magic != b"BKTR" or not count:
+                return          # a whole RomFS of its own: nothing comes from the base
+            table = u.read_section(ui, off, length)
+            ents = _bucket_entries(table, count, "<QQI")
+            total = struct.unpack("<Q", table[8:16])[0]
+            stops = [e[0] for e in ents[1:]] + [total]
+            missing = sum(max(0, min(e, at + stop - virt) - max(s, at))
+                          for (virt, at, src), stop in zip(ents, stops) if src == 0 for s, e in holes)
+            if missing:
+                raise PackageError(f"this update doesn't belong to this base game: {missing / 1e6:.1f} MB it needs were "
+                                   f"left out of the base (sparse) - use the update the base was packaged for")
+        finally:
+            cu.close()
+    finally:
+        cb.close()
+
+
+def copy_sparse_nca(container_path: Path, nca: str, keys_path: Path | None, dest: Path, title_path: Path | None = None,
+                    progress=None, cancel=None) -> None:
+    """Copy an NCA out of a package with its sparse sections in their normal layout (nstool can't read sparse ones).
+    What isn't stored reads as zeros; a section of which nothing is stored is left out of the header."""
+    import hashlib
+    keys = _nca_keys(keys_path, title_path)
+    c = _Container(container_path)
+    try:
+        n = _Nca(c, nca, keys)
+        hd = bytearray(n.hd)
+        todo: list[tuple[int, int, int]] = []        # (offset in the new file, offset in the NCA, size)
+        length = 0xC00
+        for i in range(4):
+            start, end, fsh = n.section(i)
+            if end <= start:
+                continue
+            if not _is_sparse(fsh):
+                todo.append((start, start, end - start))
+                length = max(length, end)
+                continue
+            blocks = [b for b in _sparse_blocks(n, i) if b[2] is not None]
+            at = 0x400 + 0x200 * i
+            if blocks:
+                todo += [(start + s, src, e - s) for s, e, src in blocks]
+                length = max(length, end)
+                hd[at + 0x148:at + 0x178] = bytes(0x30)
+                hd[0x280 + 0x20 * i:0x2A0 + 0x20 * i] = hashlib.sha256(hd[at:at + 0x200]).digest()
+            else:
+                hd[at:at + 0x200] = bytes(0x200)
+                hd[0x240 + 0x10 * i:0x250 + 0x10 * i] = bytes(0x10)
+                hd[0x280 + 0x20 * i:0x2A0 + 0x20 * i] = bytes(0x20)
+        hd[0x208:0x210] = struct.pack("<Q", length)
+        Cipher, algorithms, modes = _aes()
+        head = b""
+        for i in range(6):
+            x = Cipher(algorithms.AES(keys.get("header_key")), modes.XTS(i.to_bytes(16, "big"))).encryptor()
+            head += x.update(bytes(hd[i * 0x200:(i + 1) * 0x200])) + x.finalize()
+        base, size = c.files[nca]
+        total, done = sum(t[2] for t in todo), 0
+        with open(dest, "wb") as out:
+            out.truncate(length)
+            out.write(head)
+            for to, src, left in sorted(todo):
+                if src + left > size:
+                    raise PackageError("package is shorter than its header says")
+                c.f.seek(base + src)
+                out.seek(to)
+                while left:
+                    if cancel is not None and cancel.is_set():
+                        raise PackageError("cancelled")
+                    chunk = c.f.read(min(8 << 20, left))
+                    if not chunk:
+                        raise PackageError("package is shorter than its header says")
+                    out.write(chunk)
+                    left -= len(chunk)
+                    done += len(chunk)
+                    if progress:
+                        progress(done, total)
     finally:
         c.close()
 

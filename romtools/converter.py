@@ -542,6 +542,14 @@ def plan_switch_fs(files: list[Path], opts: Options) -> list[Job]:
             if rid:
                 jobs.append(_skipped(f"extract: {gp.name}", gp, f"{NEEDS_TITLE_KEY} ({rid})"))
                 continue
+            if not up:
+                try:
+                    sparse = pk.nca_is_sparse(gp, gt.ncas[1][0], keys)
+                except Exception:  # noqa: BLE001 - the extraction reports what's wrong
+                    sparse = False
+                if sparse:
+                    jobs.append(_skipped(f"extract: {gp.name}", gp, pk.SPARSE_NEEDS_UPDATE))
+                    continue
             game_job = _task_job(f"extract: {gp.name}", gp, tasks.extract_switch_fs(
                 out, keys, main, base, tik, {"exefs": 0, "romfs": 1}, tkeys), "Extracting", [out], [],
                 detail=detail)

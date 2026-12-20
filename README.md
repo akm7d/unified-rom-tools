@@ -274,6 +274,7 @@ it, is in *Settings → chdman*.
     `Title [TitleID] (vUpdate)/exefs` and `/romfs`, with the **newest update applied** (found in the same package
     or next to it, e.g. in the game's folder); DLC gets `Title [DLC ID] (DLC)/romfs`. The NCAs are copied out
     of the package into a work folder beside the output and removed afterwards. NSZ / XCZ: convert back first.
+    A *sparse* base game (packaged without the data its update replaces) needs that update next to it.
   - **PS4 PKG → extracted game folder (BETA, use with care)**: romtools' own reader (`ps4pkg.py`), no other program
     and no key material: the keys of fake / homebrew packages come from their content ID and the default passcode.
     Official packages and licence-only DLC are skipped with the reason. All game data is checked against the

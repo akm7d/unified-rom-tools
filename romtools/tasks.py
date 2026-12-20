@@ -491,7 +491,8 @@ def extract_switch_fs(out: Path, keys: Path | None, main: tuple[Path, str], base
 
     ``main`` is (package, NCA name) of the program (or DLC data) NCA; with ``base`` (the base game's program NCA)
     the update's RomFS patch is applied, so ``romfs/`` is the updated game. The NCAs are copied out of the
-    package into a work folder next to the output first (nstool reads NCA files), and removed afterwards."""
+    package into a work folder next to the output first (nstool reads NCA files), and removed afterwards. A sparse base
+    (packaged without what its update replaces) is put back into the normal layout there, as nstool can't read it."""
     def run(ctx: TaskContext) -> str:
         import shutil
         from .compat import find_tool
@@ -503,6 +504,11 @@ def extract_switch_fs(out: Path, keys: Path | None, main: tuple[Path, str], base
             raise RuntimeError("your Switch prod.keys file is needed - set it in Settings → Switch keys")
         if out.exists():
             raise TaskSkipped(f"{out.name} already exists")
+        sparse = pk.nca_is_sparse(*(base or main), keys)
+        if sparse:
+            if not base:
+                raise RuntimeError(pk.SPARSE_NEEDS_UPDATE)
+            pk.check_update_fills(base, main, keys, title_keys)
         work = out.parent / f".romtools-switch-{uuid.uuid4().hex[:8]}"
         dest = work / "out"
         env = None
@@ -542,10 +548,14 @@ def extract_switch_fs(out: Path, keys: Path | None, main: tuple[Path, str], base
             for (cont, name), size in zip(todo, sizes):
                 target = work / "nca" / f"{len(local)}-{name}"
                 ctx.log(f"copying {name} out of {cont.name} ({size / 2**30:.2f} GiB)")
-                pk.copy_member(cont, name, target,
-                               lambda d, _t, b=done_before: ctx.progress(
-                                   (b + d) / grand, f"Copying NCA - {(b + d) / 1e9:.2f} of {total / 1e9:.2f} GB"),
-                               ctx.cancel)
+
+                def copied(d, _t, b=done_before):
+                    ctx.progress((b + d) / grand, f"Copying NCA - {(b + d) / 1e9:.2f} of {total / 1e9:.2f} GB")
+                if sparse and (cont, name) == base:
+                    ctx.log("the base game is sparse (without the data its update replaces): restoring its layout")
+                    pk.copy_sparse_nca(cont, name, keys, target, title_keys, copied, ctx.cancel)
+                else:
+                    pk.copy_member(cont, name, target, copied, ctx.cancel)
                 done_before += size
                 local.append(target)
             tiks = []
