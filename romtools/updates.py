@@ -3,6 +3,8 @@
 * Switch: the public, key-free title database (github.com/blawar/titledb, ``versions.json``: base Title ID ->
   {version: release date}). Downloaded once a day into the cache folder (~1.7 MB); nothing about your library
   is sent anywhere.
+* Wii U: a list that comes with the apps (wiiu_updates_data.py, from wiiubrew.org's title database): update title ID ->
+  versions, without dates.
 * PS4: there's no public source that can be read without Sony's own signing key, so instead the Verifier offers
   to open the game's patch page (orbispatches.com) in your browser.
 """
@@ -182,6 +184,25 @@ def describe(latest: Latest | None, mine: int, mine_display: str = "", merged: s
             f", released {when}.\n" + src
     return NEWER, f"Update {newest} available ({when}) · you have {'none' if not mine else have}", \
         f"A newer update is out: update {newest}, released {when}. You have {yours}.\n" + src
+
+
+def describe_wiiu(base_id: str, mine: int) -> tuple[str, str, str]:
+    """(state, text, tooltip) for a Wii U game, like describe(). ``mine``: the newest update you have (0 = none).
+    Versions are shown as they are: their steps are mostly, but not always, 16."""
+    from .wiiu_updates_data import AS_OF, VERSIONS
+    src = f"From the list of Wii U updates that comes with this app (wiiubrew.org's title database, {AS_OF})."
+    known = VERSIONS.get("0005000E" + base_id[8:].upper())
+    if not known:
+        return UNKNOWN, "No update listed" + (f" · you have v{mine}" if mine else ""), \
+            "The list has no update for this game. Most likely none was released, but the list may miss one.\n" + src
+    newest = max(known)
+    if mine > newest:
+        return CURRENT, f"Up to date (v{mine})", \
+            f"You have update v{mine}, newer than the newest one in the list (v{newest}).\n" + src
+    if mine == newest:
+        return CURRENT, f"Up to date (v{newest})", f"You have the newest update, v{newest}.\n" + src
+    return NEWER, f"Update v{newest} available · you have {f'v{mine}' if mine else 'none'}", \
+        f"A newer update exists: v{newest}. You have {f'v{mine}' if mine else 'no update for this game'}.\n" + src
 
 
 def ps4_patch_page(title_id: str) -> str:

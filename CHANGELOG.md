@@ -3,6 +3,12 @@
 The version lives in `romtools/__init__.py` (`__version__`) and is bumped for every fix or feature:
 patch (1.2.x) for fixes, minor (1.x.0) for new features. Builds are named after it.
 
+## 1.24.0
+- **Check Game Updates covers Wii U**: your updates (.wua archives and extracted games) are compared with the newest known
+  version: *Update v64 available · you have v48*, or *Up to date (v64)*. The list comes with the app, so it works offline
+  with nothing to download. It comes from WiiUBrew's title database, which has no release dates; a game that isn't in it
+  says *No update listed*.
+
 ## 1.23.0
 - **ROM Workshop → Switch RomFS + ExeFS: sparse base games can be extracted.** Some base games are packaged without the
   data their update replaces; nstool can't read those and the extraction failed with "nstool produced no romfs". The

@@ -36,6 +36,7 @@ one in the builds' `tools/` folder.
 | **[No-Intro](https://no-intro.org)**, via the **[libretro-database](https://github.com/libretro/libretro-database)** mirror | cartridge and handheld DATs |
 | **[libretro-database](https://github.com/libretro/libretro-database)** System.dat | known BIOS hashes (*BIOS files*, downloaded on first use) |
 | **[blawar/titledb](https://github.com/blawar/titledb)** | newest official Switch update versions (*Check game updates*) |
+| **[WiiUBrew](https://wiiubrew.org/wiki/Title_database)** title database | known Wii U update versions (*Check game updates*; only IDs and version numbers, built in) |
 | **[orbispatches.com](https://orbispatches.com)** | PS4 patch pages (opened in your browser, never scraped) |
 | **[gogdb.org](https://www.gogdb.org)** | GOG's current installer versions, builds, extras and DLC (*Check GOG installers*) |
 | **[GOG's store catalog](https://www.gog.com)** (catalog.gog.com) | finding the product of GOG's older installers, which carry no product ID (*Check GOG installers*) |

@@ -193,3 +193,29 @@ def test_packages_are_read_whatever_they_are_called(tmp_path, make_pkg):
     assert pk.read(k).title_id == "CUSA11111"
     r = scanner.make_scanner(get_config()).check(scanner.enumerate_system("gba", w.parent, "gba")[0], None)
     assert (r.status, r.found) == (scanner.MISPLACED, "wiiu")
+
+
+def test_newest_update_in_words():
+    from romtools import updates as up
+    from romtools.wiiu_updates_data import VERSIONS
+    assert len(VERSIONS) > 350 and all(k.startswith("0005000E") and v for k, v in VERSIONS.items())
+    assert "0005000E1FED0000" not in VERSIONS                       # a test title that was never released
+    nsmbu = "0005000010101D00"                                      # updates v32, v48, v64
+    assert up.describe_wiiu(nsmbu, 48)[:2] == ("newer", "Update v64 available · you have v48")
+    assert up.describe_wiiu(nsmbu, 0)[:2] == ("newer", "Update v64 available · you have none")
+    assert up.describe_wiiu(nsmbu, 64)[:2] == ("current", "Up to date (v64)")
+    assert up.describe_wiiu(nsmbu, 80)[:2] == ("current", "Up to date (v80)")
+    assert up.describe_wiiu("00050000FFFFFF00", 0)[:2] == ("unknown", "No update listed")
+
+
+def test_list_is_made_from_the_wiki_page():
+    import importlib.util
+    from pathlib import Path
+    f = Path(__file__).parent.parent / "packaging" / "wiiu_updates.py"
+    spec = importlib.util.spec_from_file_location("make_wiiu_updates", f)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    row = "<tr>\n<td>{}\n</td>\n<td>Name\n</td>\n<td>\n</td>\n<td>{}\n</td>\n<td>USA\n</td>\n<td>{}\n</td></tr>"
+    page = (row.format("0005000E-10101d00", "v32, <b>v64</b>, v48", "") + row.format("0005000E-1FED0000", "v1", "Dev CDN Only")
+            + row.format("00050000-10101D00", "v0", "") + "last edited on 10 December 2026, at 01:11.")
+    assert m.parse(page) == ({"0005000E10101D00": [32, 48, 64]}, "10 December 2026")

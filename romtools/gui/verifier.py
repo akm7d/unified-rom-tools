@@ -303,7 +303,8 @@ class VerifierWindow(QMainWindow):
         self.act_fix.triggered.connect(lambda: self.fix_media(self._fix_candidates()))
         self.act_updates = QAction(QIcon.fromTheme("system-software-update"), "Check Game Updates", self)
         self.act_updates.setToolTip("Switch: compares your updates with the newest official one (a public list, "
-                                    "see Settings → Game Updates).\nEverything else: a newer revision of the same "
+                                    "see Settings → Game Updates).\nWii U: the same, with a list that comes with "
+                                    "the app.\nEverything else: a newer revision of the same "
                                     "release in your DATs (Rev 1, v1.1 …), no download needed.\nPS4: right-click a "
                                     "package → Look Up Updates Online.")
         self.act_updates.triggered.connect(self.check_updates)
@@ -1106,18 +1107,19 @@ class VerifierWindow(QMainWindow):
         self._gog.raise_()
         self._gog.activateWindow()
 
-    # ------------------------------------------------------------------ game updates (Switch)
+    # ------------------------------------------------------------------ game updates
     def check_updates(self):
-        """Switch: the newest official update, from the public title list (online). Everything else: a newer revision
-        of the same release in your DATs (offline)."""
+        """Switch and Wii U: the newest official update, from the title lists on this computer. Everything else: a
+        newer revision of the same release in your DATs. All offline."""
         rows = self.model.rows
         sw = [r for r in rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "switch"]
         ps4 = [r for r in rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "ps4"]
+        wiiu = [r for r in rows if r.chd_info and r.chd_info.get("package", {}).get("platform") == "wiiu"]
         good = (sc.VERIFIED, sc.MISNAMED, sc.MISPLACED)
         rev = [r for r in rows if r.game and r.dat and r.status in good and not (r.chd_info or {}).get("package")]
-        if not sw and not rev:
-            QMessageBox.information(self, "Game updates", "Scan your library first: Switch games are compared with "
-                                    "the newest official update, everything the DATs know with newer revisions." +
+        if not sw and not wiiu and not rev:
+            QMessageBox.information(self, "Game updates", "Scan your library first: Switch and Wii U games are compared "
+                                    "with the newest official update, everything the DATs know with newer revisions." +
                                     ("\n\nFor PS4 games, right-click a package → Look Up Updates Online." if ps4 else ""))
             return
         from .. import library
@@ -1142,14 +1144,14 @@ class VerifierWindow(QMainWindow):
             return db, err, revs
 
         w = Worker(job, parent=self)
-        w.done.connect(lambda res: self._show_updates(sw, res[0], rev, res[2], res[1]))
+        w.done.connect(lambda res: self._show_updates(sw, res[0], rev, res[2], res[1], wiiu))
         w.failed.connect(lambda e: (self.act_updates.setEnabled(True),
                                     QMessageBox.warning(self, "Game updates", f"Couldn't check for updates:\n{e}")))
         self._upd_worker = w
         w.start()
 
     def _show_updates(self, rows: list[sc.Result], db: dict | None, rev_rows: list[sc.Result] = (), rev_index=None,
-                      error: str = ""):
+                      error: str = "", wiiu_rows: list[sc.Result] = ()):
         from .. import revisions as rv
         from .. import updates as up
         self.act_updates.setEnabled(True)
@@ -1187,6 +1189,25 @@ class VerifierWindow(QMainWindow):
         elif rows:
             summary.append("Switch: no update list on this computer yet")
             details.append("Get it in Settings → Game Updates → Update Now.")
+        # ---- Wii U: the list that comes with the app
+        if wiiu_rows:
+            mine_u: dict[str, int] = {}                 # base id -> newest update you have
+            for r in wiiu_rows:
+                p = r.chd_info["package"]
+                for c in p.get("contents", []):
+                    if c["kind"] == "Update":
+                        mine_u[p["base_id"]] = max(c["version"], mine_u.get(p["base_id"], 0))
+            states: dict[str, str] = {}
+            for r in wiiu_rows:
+                b = r.chd_info["package"]["base_id"]
+                states[b], text, tip = up.describe_wiiu(b, mine_u.get(b, 0))
+                r.chd_info["update"] = {"state": states[b], "text": text, "tip": tip}
+            u_newer = {b for b, s in states.items() if s == up.NEWER}
+            newer |= u_newer
+            unlisted = sum(s == up.UNKNOWN for s in states.values())
+            summary.append(f"{len(states)} Wii U game(s): " + (
+                f"{len(u_newer)} {'has' if len(u_newer) == 1 else 'have'} a newer update" if u_newer else
+                "no newer updates found" if unlisted else "all up to date"))
         # ---- everything else: newer revisions in your DATs
         if rev_rows and rev_index is not None:
             with_revs, rev_newer = 0, set()
@@ -1210,7 +1231,7 @@ class VerifierWindow(QMainWindow):
         self.update_chip.setVisible(bool(newer))
         if not newer:
             self.update_chip.setChecked(False)
-        first = (rows or list(rev_rows) or [None])[0]
+        first = (rows or list(wiiu_rows) or list(rev_rows) or [None])[0]
         if first is not None:
             self.table.scrollTo(self.proxy.mapFromSource(self.model.index(self.model.rows.index(first), C_UPDATE)))
         task_finished(self, "Game updates", "Checked " + "; ".join(summary) + ".",

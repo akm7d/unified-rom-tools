@@ -215,6 +215,10 @@ def selftest(report: str | None) -> int:
         except ImportError:
             assert not getattr(sys, "frozen", False), "zstd is missing from this build"
             wua = "no zstd: Wii U archives are named after their file"
+        from romtools import updates as up
+        from romtools.wiiu_updates_data import VERSIONS
+        assert len(VERSIONS) > 350, "Wii U update list"
+        assert up.describe_wiiu("0005000010101D00", 48)[0] == up.NEWER, "Wii U update check"
         return f"{wua}; PS4 PKG metadata, naming and checks; Switch reader {'with' if pk.switch_keys() else 'without'} keys"
 
     def gog_installers():

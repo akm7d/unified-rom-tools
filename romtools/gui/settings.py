@@ -251,6 +251,10 @@ class SettingsDialog(QDialog):
         form.addRow("Look for a newer list:", self.upd_refresh)
         form.addRow("", _note("In the background, without slowing anything down; nothing is downloaded when the list "
                               "hasn't changed."))
+        from ..wiiu_updates_data import AS_OF, VERSIONS
+        form.addRow("Wii U:", _note(f"The list comes with the app, nothing to download: {len(VERSIONS)} games with "
+                                    f"updates, from wiiubrew.org's title database ({AS_OF}). New versions of the app "
+                                    "bring a newer one."))
         form.addRow("PS4:", _note("There's no public list for PS4 updates. Right-click a PS4 package in ROM Verifier → "
                                   "Look Up Updates Online opens its patch page (orbispatches.com) in your browser."))
         self._upd_worker = None

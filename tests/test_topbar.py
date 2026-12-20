@@ -611,3 +611,30 @@ def test_renamer_game_folders_section_previews_folders_and_a_playlist(windows, t
     assert r.table.item(row, C_ACT).text() == "Create playlist in Fake Quest (USA)/"
     assert r.cfg["window_state"]["renamer_sections"]["folders"] is True
     r.sec_fold.setChecked(False)
+
+
+def test_wii_u_rows_in_the_update_column(windows, tmp_path, monkeypatch):
+    """A library with only Wii U games is checked too; an update in its own file counts for its game."""
+    from romtools import scanner as sc
+    from romtools.gui.verifier import C_UPDATE
+    v = windows["verifier"]
+    v.model.clear()
+
+    def row(name, base, kind, *contents):
+        pkg = {"platform": "wiiu", "base_id": base, "kind": kind,
+               "contents": [{"kind": k, "version": n} for k, n in contents]}
+        r = sc.Result(sc.Item("wiiu", tmp_path / name, "package"), sc.IDENTIFIED, chd_info={"package": pkg})
+        v.model.add(r)
+        return r
+    rows = [row("a.wua", "0005000010101D00", "Game", ("Game", 0)), row("a-upd.wua", "0005000010101D00", "Update", ("Update", 48)),
+            row("a-dlc.wua", "0005000010101D00", "DLC", ("DLC", 16)),
+            row("b.wua", "0005000010101E00", "Game + Update", ("Game", 0), ("Update", 80)),
+            row("c.wua", "00050000FFFFFF00", "Game", ("Game", 0))]
+    v.check_updates()
+    assert v._upd_worker.wait(10000)
+    from PySide6.QtWidgets import QApplication
+    QApplication.processEvents()
+    text = [v.model.data(v.model.index(v.model.rows.index(r), C_UPDATE)) for r in rows]
+    assert text == ["Update v64 available · you have v48"] * 2 + ["", "Up to date (v80)", "No update listed"]
+    assert v.update_chip.text() == "Newer update: 1" and "3 Wii U game(s): 1 has a newer update" in v.banner.text.text()
+    v.model.clear()
